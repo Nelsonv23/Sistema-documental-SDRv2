@@ -18,7 +18,11 @@
                     aria-expanded="{{ $isExpanded ? 'true' : 'false' }}"
                     aria-label="Expandir o contraer {{ $node->name }}"
                     title="Expandir o contraer">
-                <span class="sdr-tree-chevron" data-tree-chevron>{{ $isExpanded ? '▾' : '▸' }}</span>
+                <i data-lucide="chevron-right"
+                   class="sdr-tree-chevron"
+                   data-tree-chevron
+                   stroke-width="2.25"
+                   aria-hidden="true"></i>
             </button>
         @else
             <span class="sdr-tree-spacer" aria-hidden="true"></span>

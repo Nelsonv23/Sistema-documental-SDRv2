@@ -63,7 +63,7 @@
 - **Autenticación:** `auth/login.blade.php` (con botón mostrar/ocultar contraseña en Alpine.js + Lucide `eye`/`eye-off`, manteniendo intacta la lógica de Fortify), `auth/forgot-password.blade.php`, `auth/reset-password.blade.php`
 - **Explorador documental SGI y documentos:**
   - `folders/index.blade.php`, `folders/show.blade.php`, `folders/permissions.blade.php`
-  - `folders/partials/tree-panel.blade.php`, `folders/partials/tree-node.blade.php`
+  - `folders/partials/tree-panel.blade.php`, `folders/partials/tree-node.blade.php` (indicador de expansión con botón `24×24px`, ícono Lucide `chevron-right` `17px` `stroke-width: 2.25` en `#0049A4` con rotación suave `90deg` al expandir y espaciador alineado de `24×24px` para nodos hoja, estilos en `public/css/tailadmin-sdr.css`)
   - `documents/show.blade.php`, `documents/search.blade.php`
 - **Notificaciones y Perfil:** `notifications/index.blade.php`, `profile/edit.blade.php`
 - **Administración:** `admin/users/{index,create,edit}.blade.php`, `admin/trash/index.blade.php`, `admin/audit-logs/index.blade.php`
@@ -88,6 +88,7 @@
 1. **Registrar los commits locales y subir a `origin/main`:**
    - Primer commit (`Feat(auth): agregar boton para mostrar u ocultar contrasena en login`): `resources/views/auth/login.blade.php`, `resources/views/layouts/guest.blade.php` y actualización en `SDR_PROYECTO_ESTADO_ACTUAL.md`.
    - Segundo commit (`Feat(search): habilitar coincidencia parcial insensible a mayusculas en buscador`): `app/Services/DocumentSearchService.php`, `tests/Feature/DocumentExplorerTest.php` y actualización en `SDR_PROYECTO_ESTADO_ACTUAL.md`.
+   - Tercer commit (mejora visual en árbol del explorador): `resources/views/folders/partials/tree-node.blade.php`, `resources/views/folders/partials/tree-panel.blade.php`, `public/css/tailadmin-sdr.css` y actualización en `SDR_PROYECTO_ESTADO_ACTUAL.md`.
    - Subir la rama `main` a `origin/main` (incluyendo la documentación de seguimiento).
 2. **Desplegar los últimos cambios en Staging (`https://pruebas.sdrservicios.cl`):**
    - En `~/sdr-v2-staging`, ejecutar `git pull origin main` (para incorporar desde `cd11758` hasta `5793e64`, la mejora del login y la documentación) seguido de `php artisan view:clear && php artisan config:clear && php artisan route:clear`.

@@ -56,16 +56,12 @@
                 const setBranchExpanded = (item, expanded) => {
                     const childrenList = item.querySelector(':scope > [data-tree-children]');
                     const toggleBtn = item.querySelector(':scope > .sdr-tree-row [data-tree-toggle]');
-                    const chevron = toggleBtn ? toggleBtn.querySelector('[data-tree-chevron]') : null;
 
                     if (childrenList) {
                         childrenList.classList.toggle('d-none', !expanded);
                     }
                     if (toggleBtn) {
                         toggleBtn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
-                    }
-                    if (chevron) {
-                        chevron.textContent = expanded ? '▾' : '▸';
                     }
                 };
 
@@ -74,6 +70,9 @@
                     if (!toggleBtn) {
                         return;
                     }
+
+                    event.preventDefault();
+                    event.stopPropagation();
 
                     const item = toggleBtn.closest('[data-tree-item]');
                     const childrenList = item ? item.querySelector(':scope > [data-tree-children]') : null;

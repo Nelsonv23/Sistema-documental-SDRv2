@@ -1513,13 +1513,13 @@ input[type="file"].form-control::file-selector-button {
 }
 
 .sdr-tree-toggle {
-  width: 22px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: var(--ta-text-muted);
+  color: #0049A4;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1528,19 +1528,46 @@ input[type="file"].form-control::file-selector-button {
   transition: background-color 0.15s ease, color 0.15s ease;
 }
 
-.sdr-tree-toggle:hover {
-  background-color: var(--ta-bg-hover);
-  color: var(--ta-text-primary);
+.sdr-tree-toggle:hover,
+.sdr-tree-toggle:focus-visible {
+  background-color: #dbeafe;
+  color: #003b87;
+  outline: none;
 }
 
 .sdr-tree-chevron {
-  font-size: 0.8rem;
-  line-height: 1;
+  width: 17px;
+  height: 17px;
+  stroke-width: 2.25;
+  flex-shrink: 0;
+  transition: transform 0.18s ease;
+  transform: rotate(0deg);
+}
+
+.sdr-tree-toggle[aria-expanded="true"] .sdr-tree-chevron {
+  transform: rotate(90deg);
+}
+
+[data-theme="dark"] .sdr-tree-toggle,
+[data-bs-theme="dark"] .sdr-tree-toggle,
+.dark-mode .sdr-tree-toggle {
+  color: #93c5fd;
+}
+
+[data-theme="dark"] .sdr-tree-toggle:hover,
+[data-theme="dark"] .sdr-tree-toggle:focus-visible,
+[data-bs-theme="dark"] .sdr-tree-toggle:hover,
+[data-bs-theme="dark"] .sdr-tree-toggle:focus-visible,
+.dark-mode .sdr-tree-toggle:hover,
+.dark-mode .sdr-tree-toggle:focus-visible {
+  background-color: rgba(59, 130, 246, 0.22);
+  color: #bfdbfe;
 }
 
 .sdr-tree-spacer {
-  width: 22px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
+  display: inline-block;
   flex-shrink: 0;
 }
 
