@@ -53,7 +53,7 @@
                         <option value="">Todos</option>
                         @foreach ($actors as $actor)
                             <option value="{{ $actor->id }}" @selected((string) $filters['actor_id'] === (string) $actor->id)>
-                                {{ $actor->name }}
+                                {{ $actor->name }}@if ($actor->trashed()) (Usuario eliminado)@endif
                             </option>
                         @endforeach
                     </select>

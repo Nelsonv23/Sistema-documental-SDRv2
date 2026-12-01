@@ -56,7 +56,7 @@
                                     </span>
                                 </td>
                                 <td style="color: var(--ta-text-muted);">{{ $doc->folder?->name ?? 'Sin carpeta' }}</td>
-                                <td style="color: var(--ta-text-muted);">{{ $doc->deletedBy?->name ?? 'Sistema' }}</td>
+                                <td style="color: var(--ta-text-muted);">{{ $doc->deletedBy?->name ?? 'Sistema' }}@include('partials.user-status-tag', ['targetUser' => $doc->deletedBy])</td>
                                 <td style="color: var(--ta-text-muted);">{{ $doc->deleted_at?->format('d/m/Y H:i') }}</td>
                                 <td>
                                     <span class="ta-badge {{ $daysLeft <= 7 ? 'ta-badge-danger' : 'ta-badge-warning' }}">

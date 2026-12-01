@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\FolderPermission;
+use App\Models\Notification;
 use App\Models\User;
 use App\Services\AuditLogger;
 use Illuminate\Http\RedirectResponse;
@@ -43,9 +45,15 @@ class AdminUserController extends Controller
             ->paginate(15)
             ->withQueryString();
 
+        $activeAdminsCount = User::query()
+            ->active()
+            ->role('Administrador')
+            ->count();
+
         return view('admin.users.index', [
             'users' => $users,
             'roles' => self::AVAILABLE_ROLES,
+            'activeAdminsCount' => $activeAdminsCount,
             'filters' => [
                 'q' => $search,
                 'role' => $roleFilter,
@@ -226,5 +234,65 @@ class AdminUserController extends Controller
         $stateLabel = $user->is_active ? 'activada' : 'desactivada';
 
         return back()->with('status', "La cuenta de {$user->name} fue {$stateLabel}.");
+    }
+
+    public function destroy(Request $request, User $user): RedirectResponse
+    {
+        $actor = $request->user();
+
+        if ($user->isMasterAdmin()) {
+            abort(403, 'La cuenta maestra de administrador no puede eliminarse.');
+        }
+
+        if ($actor && $user->is($actor)) {
+            abort(403, 'No puedes eliminar tu propia cuenta mientras tienes sesión activa.');
+        }
+
+        if ($user->hasRole('Administrador') && $user->is_active) {
+            $hasAnotherActiveAdmin = User::query()
+                ->active()
+                ->role('Administrador')
+                ->whereKeyNot($user->id)
+                ->exists();
+
+            if (! $hasAnotherActiveAdmin) {
+                abort(403, 'Debe existir al menos un Administrador activo en el sistema.');
+            }
+        }
+
+        $originalName = $user->name;
+        $originalEmail = Str::lower((string) $user->email);
+        $previousRole = $user->getRoleNames()->first();
+
+        DB::transaction(function () use ($user, $actor, $originalName, $originalEmail, $previousRole): void {
+            // Registrar evento en audit_logs antes de mutar datos del usuario.
+            $this->audit->log('user.deleted', $user, [
+                'actor_name' => $actor?->name,
+                'actor_email' => $actor?->email,
+                'deleted_user_name' => $originalName,
+                'deleted_user_email' => $originalEmail,
+                'role' => $previousRole,
+            ], $actor);
+
+            FolderPermission::query()->forUser($user->id)->delete();
+            Notification::query()->where('user_id', $user->id)->delete();
+            DB::table('password_reset_tokens')->where('email', $originalEmail)->delete();
+            DB::table('sessions')->where('user_id', $user->id)->delete();
+
+            // Liberar el correo único antes de aplicar SoftDelete, conservando carpetas/documentos/comentarios.
+            $releasedEmail = mb_substr('deleted_'.now()->timestamp.'_'.$user->id.'_'.$originalEmail, 0, 255);
+
+            $user->forceFill([
+                'email' => $releasedEmail,
+                'is_active' => false,
+                'remember_token' => Str::random(60),
+            ])->save();
+
+            $user->delete();
+        });
+
+        return redirect()
+            ->route('admin.users.index')
+            ->with('status', "Usuario {$originalName} eliminado correctamente. Sus registros históricos permanecen intactos.");
     }
 }

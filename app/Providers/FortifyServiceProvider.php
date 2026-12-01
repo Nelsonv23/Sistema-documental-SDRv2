@@ -47,7 +47,7 @@ class FortifyServiceProvider extends ServiceProvider
             $email = Str::lower((string) $request->input(Fortify::username()));
             $user = User::where('email', $email)->first();
 
-            if (! $user || ! Hash::check((string) $request->input('password'), $user->password)) {
+            if (! $user || $user->trashed() || ! Hash::check((string) $request->input('password'), $user->password)) {
                 return null;
             }
 

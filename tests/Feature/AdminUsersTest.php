@@ -3,9 +3,17 @@
 namespace Tests\Feature;
 
 use App\Models\AuditLog;
+use App\Models\Comment;
+use App\Models\Document;
+use App\Models\DocumentVersion;
+use App\Models\Folder;
+use App\Models\FolderPermission;
+use App\Models\Notification;
 use App\Models\User;
+use App\Services\FolderPermissionService;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
@@ -53,6 +61,7 @@ class AdminUsersTest extends TestCase
                 'role' => 'Jefatura',
             ])->assertForbidden();
             $this->actingAs($user)->patch(route('admin.users.toggle-status', $target))->assertForbidden();
+            $this->actingAs($user)->delete(route('admin.users.destroy', $target))->assertForbidden();
         }
     }
 
@@ -261,5 +270,244 @@ class AdminUsersTest extends TestCase
 
         $this->assertSame(['password'], $logPassword->metadata['changed_fields']);
         $this->assertTrue($logPassword->metadata['password_updated']);
+    }
+
+    public function test_protected_admin_accounts_cannot_be_deleted_and_view_hides_delete_button(): void
+    {
+        $masterAdmin = $this->createUserWithRole('Administrador', [
+            'name' => 'Administrador SDR',
+            'email' => 'admin@sdr.local',
+        ]);
+        $secondAdmin = $this->createUserWithRole('Administrador', [
+            'name' => 'Segundo Admin',
+            'email' => 'admin2@sdr.local',
+        ]);
+        $colaborador = $this->createUserWithRole('Colaborador', [
+            'name' => 'Colaborador Eliminable',
+            'email' => 'eliminable@sdr.local',
+        ]);
+
+        // Cuenta maestra admin@sdr.local (y/o ID 1) protegida con 403.
+        $this->actingAs($secondAdmin)
+            ->delete(route('admin.users.destroy', $masterAdmin))
+            ->assertForbidden();
+
+        // Sesión activa propia protegida con 403.
+        $this->actingAs($secondAdmin)
+            ->delete(route('admin.users.destroy', $secondAdmin))
+            ->assertForbidden();
+
+        // En la vista no aparece acción DELETE para cuenta maestra ni sesión propia, pero sí para cuentas no protegidas.
+        $this->actingAs($secondAdmin)
+            ->get(route('admin.users.index'))
+            ->assertOk()
+            ->assertDontSee('action="'.route('admin.users.destroy', $masterAdmin).'"', false)
+            ->assertDontSee('action="'.route('admin.users.destroy', $secondAdmin).'"', false)
+            ->assertSee('action="'.route('admin.users.destroy', $colaborador).'"', false);
+
+        // Si el administrador maestro está inactivo y solo queda 1 Administrador activo,
+        // incluso al consultar protección del último administrador activo se mantiene intacto.
+        $masterAdmin->forceFill(['is_active' => false])->save();
+        $this->actingAs($secondAdmin)
+            ->get(route('admin.users.index'))
+            ->assertOk()
+            ->assertDontSee('action="'.route('admin.users.destroy', $secondAdmin).'"', false);
+    }
+
+    public function test_administrator_can_soft_delete_user_preserving_history_releasing_email_and_revoking_access(): void
+    {
+        $admin = $this->createUserWithRole('Administrador', [
+            'name' => 'Administrador SDR',
+            'email' => 'admin@sdr.local',
+        ]);
+        $target = $this->createUserWithRole('Colaborador', [
+            'name' => 'Carlos Colaborador',
+            'email' => 'carlos@sdr.local',
+            'password' => Hash::make('Sdr2026!'),
+        ]);
+        $inactiveAuthor = $this->createUserWithRole('Colaborador', [
+            'name' => 'Lucía Inactiva',
+            'email' => 'lucia.inactiva@sdr.local',
+            'is_active' => false,
+        ]);
+
+        $folder = Folder::create([
+            'name' => 'Proyectos SGI',
+            'created_by' => $target->id,
+        ]);
+        app(FolderPermissionService::class)->grantAccess($folder, $target, $admin);
+        app(FolderPermissionService::class)->grantAccess($folder, 'Colaborador', $admin);
+
+        $document = Document::create([
+            'folder_id' => $folder->id,
+            'name' => 'Contrato Vigente 2026.pdf',
+            'extension' => 'pdf',
+            'status' => Document::STATUS_ACTIVE,
+            'created_by' => $target->id,
+        ]);
+        $version = DocumentVersion::create([
+            'document_id' => $document->id,
+            'version_number' => 1,
+            'storage_key' => 'documents/test-contrato.pdf',
+            'storage_disk' => 'local',
+            'original_name' => 'Contrato Vigente 2026.pdf',
+            'mime_type' => 'application/pdf',
+            'size' => 2048,
+            'sha256' => str_repeat('a', 64),
+            'uploaded_by' => $target->id,
+            'is_active' => true,
+        ]);
+        $document->forceFill(['current_version_id' => $version->id])->save();
+
+        $inactiveDocument = Document::create([
+            'folder_id' => $folder->id,
+            'name' => 'Minuta Antigua.pdf',
+            'extension' => 'pdf',
+            'status' => Document::STATUS_ACTIVE,
+            'created_by' => $inactiveAuthor->id,
+        ]);
+
+        $comment = Comment::create([
+            'document_id' => $document->id,
+            'user_id' => $target->id,
+            'body' => 'Comentario histórico conservado',
+        ]);
+
+        Notification::create([
+            'user_id' => $target->id,
+            'type' => 'comment.created',
+            'title' => 'Aviso',
+            'body' => 'Mensaje',
+            'data' => [],
+        ]);
+
+        DB::table('password_reset_tokens')->insert([
+            'email' => 'carlos@sdr.local',
+            'token' => Hash::make('reset-token'),
+            'created_at' => now(),
+        ]);
+
+        DB::table('sessions')->insert([
+            'id' => 'session-carlos-active',
+            'user_id' => $target->id,
+            'ip_address' => '127.0.0.1',
+            'user_agent' => 'PHPUnit',
+            'payload' => base64_encode('test'),
+            'last_activity' => now()->timestamp,
+        ]);
+
+        $this->actingAs($admin)
+            ->delete(route('admin.users.destroy', $target))
+            ->assertRedirect(route('admin.users.index'))
+            ->assertSessionHas('status');
+
+        $this->assertSoftDeleted('users', ['id' => $target->id]);
+
+        $trashedTarget = User::withTrashed()->findOrFail($target->id);
+        $this->assertStringStartsWith('deleted_', $trashedTarget->email);
+        $this->assertNotSame('carlos@sdr.local', $trashedTarget->email);
+        $this->assertFalse($trashedTarget->is_active);
+
+        // Limpieza de permisos directos, notificaciones, tokens y sesiones.
+        $this->assertSame(0, FolderPermission::query()->forUser($target->id)->count());
+        $this->assertSame(0, Notification::query()->where('user_id', $target->id)->count());
+        $this->assertDatabaseMissing('password_reset_tokens', ['email' => 'carlos@sdr.local']);
+        $this->assertDatabaseMissing('sessions', ['user_id' => $target->id]);
+
+        // Auditoría registrada con actor_name y actor_email.
+        $deleteLog = AuditLog::where('action', 'user.deleted')
+            ->where('target_id', $target->id)
+            ->latest('id')
+            ->first();
+        $this->assertNotNull($deleteLog);
+        $this->assertSame('Administrador SDR', $deleteLog->actor_name);
+        $this->assertSame('admin@sdr.local', $deleteLog->actor_email);
+        $this->assertSame('Carlos Colaborador', $deleteLog->target_label);
+        $this->assertSame('carlos@sdr.local', $deleteLog->metadata['deleted_user_email']);
+
+        // Conservación de carpetas, documentos, versiones y comentarios.
+        $this->assertDatabaseHas('folders', ['id' => $folder->id, 'created_by' => $target->id]);
+        $this->assertDatabaseHas('documents', ['id' => $document->id, 'created_by' => $target->id]);
+        $this->assertDatabaseHas('document_versions', ['id' => $version->id, 'uploaded_by' => $target->id]);
+        $this->assertDatabaseHas('comments', ['id' => $comment->id, 'user_id' => $target->id]);
+
+        // Listado y contador excluyen al usuario eliminado (primero consume flash de confirmación, luego verifica tabla limpia).
+        $this->actingAs($admin)
+            ->get(route('admin.users.index'))
+            ->assertOk()
+            ->assertSee('Usuario Carlos Colaborador eliminado correctamente')
+            ->assertDontSee('carlos@sdr.local')
+            ->assertSee('2 usuarios');
+
+        $this->actingAs($admin)
+            ->get(route('admin.users.index'))
+            ->assertOk()
+            ->assertDontSee('Carlos Colaborador')
+            ->assertSee('2 usuarios');
+
+        // Relaciones históricas con withTrashed() muestran etiquetas visuales sin errores null.
+        $this->actingAs($admin)
+            ->get(route('folders.show', $folder))
+            ->assertOk()
+            ->assertSee('Carlos Colaborador')
+            ->assertSee('(Usuario eliminado)')
+            ->assertSee('Lucía Inactiva')
+            ->assertSee('(Inactivo)');
+
+        $this->actingAs($admin)
+            ->get(route('documents.show', $document))
+            ->assertOk()
+            ->assertSee('Carlos Colaborador')
+            ->assertSee('(Usuario eliminado)')
+            ->assertSee('Comentario histórico conservado');
+
+        $this->actingAs($admin)
+            ->get(route('documents.search', ['q' => 'Contrato']))
+            ->assertOk()
+            ->assertSee('Carlos Colaborador')
+            ->assertSee('(Usuario eliminado)');
+
+        // Bloqueo de acceso tras baja o desactivación (cerrando sesión admin para probar /login como invitado).
+        $this->post('/logout');
+        $this->assertGuest();
+
+        $this->from('/login')
+            ->post('/login', [
+                'email' => 'carlos@sdr.local',
+                'password' => 'Sdr2026!',
+            ])
+            ->assertRedirect('/login');
+        $this->assertGuest();
+
+        $this->actingAs($trashedTarget)
+            ->get(route('home'))
+            ->assertRedirect(route('login'))
+            ->assertSessionHasErrors('email');
+
+        // Reutilización inmediata del correo original liberado.
+        $this->actingAs($admin)
+            ->post(route('admin.users.store'), [
+                'name' => 'Nuevo Carlos',
+                'email' => 'carlos@sdr.local',
+                'password' => 'NuevaClave2026!',
+                'password_confirmation' => 'NuevaClave2026!',
+                'role' => 'Colaborador',
+                'is_active' => '1',
+            ])
+            ->assertRedirect(route('admin.users.index'))
+            ->assertSessionHas('status');
+
+        $recreated = User::where('email', 'carlos@sdr.local')->first();
+        $this->assertNotNull($recreated);
+        $this->assertNotSame($target->id, $recreated->id);
+
+        $this->post('/logout');
+        $this->post('/login', [
+            'email' => 'carlos@sdr.local',
+            'password' => 'NuevaClave2026!',
+        ])->assertRedirect('/');
+        $this->assertAuthenticatedAs($recreated);
+
+        $this->assertNotNull($inactiveDocument->id);
     }
 }

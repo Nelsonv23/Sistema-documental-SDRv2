@@ -67,7 +67,7 @@
                         </dd>
 
                         <dt class="col-sm-4" style="color: var(--ta-text-muted);">Subido por</dt>
-                        <dd class="col-sm-8" style="color: var(--ta-text-primary);">{{ $document->creator?->name ?? 'Sistema' }}</dd>
+                        <dd class="col-sm-8" style="color: var(--ta-text-primary);">{{ $document->creator?->name ?? 'Sistema' }}@include('partials.user-status-tag', ['targetUser' => $document->creator])</dd>
 
                         <dt class="col-sm-4" style="color: var(--ta-text-muted);">Tamaño</dt>
                         <dd class="col-sm-8" style="color: var(--ta-text-primary);">{{ $sizeLabel }}</dd>
@@ -141,7 +141,7 @@
                                     <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
                                         <div>
                                             <span class="fw-semibold small" style="color: var(--ta-text-primary);">
-                                                {{ $comment->user?->name ?? 'Usuario' }}
+                                                {{ $comment->user?->name ?? 'Usuario' }}@include('partials.user-status-tag', ['targetUser' => $comment->user])
                                             </span>
                                             <span class="ms-2" style="font-size: 0.75rem; color: var(--ta-text-muted);">
                                                 {{ $comment->created_at?->format('d/m/Y H:i') }}

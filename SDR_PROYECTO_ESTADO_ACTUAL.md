@@ -45,21 +45,21 @@
 - `User`, `Folder`, `FolderPermission`, `Document`, `DocumentVersion`, `Comment`, `Notification`, `AuditLog`.
 
 ### Migraciones y Seeders (`database/`)
-- **Migraciones:** tablas base (`users`, `cache`, `jobs`), `create_permission_tables`, `add_sdr_columns_to_users_table`, `create_folders_table`, `create_folder_permissions_table`, `create_documents_table`, `create_document_versions_table`, `create_comments_table`, `create_notifications_table`, `create_audit_logs_table`.
+- **Migraciones:** tablas base (`users`, `cache`, `jobs`), `create_permission_tables`, `add_sdr_columns_to_users_table`, `add_soft_deletes_to_users_table`, `create_folders_table`, `create_folder_permissions_table`, `create_documents_table`, `create_document_versions_table`, `create_comments_table`, `create_notifications_table`, `create_audit_logs_table`.
 - **Seeders:** `DatabaseSeeder`, `RolesAndPermissionsSeeder`, `UsersSeeder`.
 
 ### Controladores, Middleware, Políticas, Servicios y Comandos (`app/`)
 - **Controladores (`app/Http/Controllers/`):**
   - `FolderController` (`index`, `show`, `store`, `update`, `destroy`, `permissions`, `storePermission`, `destroyPermission`, `buildAccessibleTree`, `buildBreadcrumbs` — incluyendo el explorador documental de dos paneles SGI ya implementado en `5793e64`)
   - `DocumentController`, `CommentController`, `NotificationController`, `ProfileController`, `SearchController`
-  - `Admin\AdminUserController`, `Admin\TrashController`, `Admin\AuditLogController`
-- **Middleware (`app/Http/Middleware/`):** `EnsureUserIsActive`
+  - `Admin\AdminUserController` (incluye baja segura `destroy` con `SoftDeletes`, salvaguardas `403` de cuenta maestra/sesión activa/último admin activo, limpieza de permisos/notificaciones/tokens/sesiones, liberación de email único y auditoría inmutable), `Admin\TrashController`, `Admin\AuditLogController`
+- **Middleware (`app/Http/Middleware/`):** `EnsureUserIsActive` (expulsa cuentas desactivadas o eliminadas con `SoftDeletes`)
 - **Servicios (`app/Services/`):** `FolderPermissionService`, `DocumentStorageService`, `DocumentSearchService` (búsqueda híbrida FULLTEXT + `LIKE` parametrizado parcial e insensible a mayúsculas/minúsculas sobre `utf8mb4_unicode_ci` con escape de comodines `%`/`_` y filtrado estricto por carpetas autorizadas/DENY), `AuditLogger`
 - **Políticas y Observer:** `FolderPolicy`, `DocumentPolicy`, `FolderObserver`
 - **Comandos Artisan (`app/Console/Commands/`):** `PurgeTrashedDocuments`, `CleanOrphanDocuments`, `ArchiveOldAuditLogs`
 
 ### Vistas Blade (`resources/views/`)
-- **Layouts y parciales:** `layouts/app.blade.php`, `layouts/guest.blade.php` (incluye Bootstrap 5.3, Lucide Icons y Alpine.js), `partials/sidebar.blade.php`, `partials/navbar.blade.php`, `partials/footer.blade.php`
+- **Layouts y parciales:** `layouts/app.blade.php`, `layouts/guest.blade.php` (incluye Bootstrap 5.3, Lucide Icons y Alpine.js), `partials/sidebar.blade.php`, `partials/navbar.blade.php`, `partials/footer.blade.php`, `partials/user-status-tag.blade.php` (`(Usuario eliminado)` / `(Inactivo)`)
 - **Autenticación:** `auth/login.blade.php` (con botón mostrar/ocultar contraseña en Alpine.js + Lucide `eye`/`eye-off`, manteniendo intacta la lógica de Fortify), `auth/forgot-password.blade.php`, `auth/reset-password.blade.php`
 - **Explorador documental SGI y documentos:**
   - `folders/index.blade.php`, `folders/show.blade.php`, `folders/permissions.blade.php`
@@ -89,9 +89,10 @@
    - Primer commit (`Feat(auth): agregar boton para mostrar u ocultar contrasena en login`): `resources/views/auth/login.blade.php`, `resources/views/layouts/guest.blade.php` y actualización en `SDR_PROYECTO_ESTADO_ACTUAL.md`.
    - Segundo commit (`Feat(search): habilitar coincidencia parcial insensible a mayusculas en buscador`): `app/Services/DocumentSearchService.php`, `tests/Feature/DocumentExplorerTest.php` y actualización en `SDR_PROYECTO_ESTADO_ACTUAL.md`.
    - Tercer commit (mejora visual en árbol del explorador): `resources/views/folders/partials/tree-node.blade.php`, `resources/views/folders/partials/tree-panel.blade.php`, `public/css/tailadmin-sdr.css` y actualización en `SDR_PROYECTO_ESTADO_ACTUAL.md`.
+   - Cuarto commit (baja segura de usuarios con `SoftDeletes` e historial intacto): migración `add_soft_deletes_to_users_table`, `User` + relaciones históricas `withTrashed()` (`Document`, `DocumentVersion`, `Comment`, `Folder`, `FolderPermission`, `AuditLog`), `AdminUserController@destroy`, `EnsureUserIsActive`, `FortifyServiceProvider`, `AuditLogController`, `routes/web.php`, `resources/views/admin/users/index.blade.php`, `resources/views/partials/user-status-tag.blade.php`, vistas históricas (`documents/{show,search}`, `folders/show`, `admin/{trash,audit-logs}/index`), `tests/Feature/AdminUsersTest.php` y `SDR_PROYECTO_ESTADO_ACTUAL.md`.
    - Subir la rama `main` a `origin/main` (incluyendo la documentación de seguimiento).
 2. **Desplegar los últimos cambios en Staging (`https://pruebas.sdrservicios.cl`):**
-   - En `~/sdr-v2-staging`, ejecutar `git pull origin main` (para incorporar desde `cd11758` hasta `5793e64`, la mejora del login y la documentación) seguido de `php artisan view:clear && php artisan config:clear && php artisan route:clear`.
+   - En `~/sdr-v2-staging`, ejecutar `git pull origin main` seguido de `php artisan migrate --force && php artisan view:clear && php artisan config:clear && php artisan route:clear`.
 3. **Validación funcional con usuarios en Staging:**
    - Probar en `https://pruebas.sdrservicios.cl`: explorador jerárquico SGI de dos paneles, creación/navegación de subcarpetas, subida concurrente de documentos, permisos con `DENY` absoluto, comentarios y campana/bandeja de notificaciones, modo claro/oscuro y perfil de usuario.
 4. **Paso a Producción (`https://intranet.sdrservicios.cl`):**

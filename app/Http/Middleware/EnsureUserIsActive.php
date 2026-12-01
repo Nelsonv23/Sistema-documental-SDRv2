@@ -18,10 +18,14 @@ class EnsureUserIsActive
     {
         $user = $request->user();
 
-        if ($user && $user->is_active === false) {
+        if ($user && ($user->trashed() || $user->is_active === false)) {
+            $message = $user->trashed()
+                ? 'Esta cuenta fue eliminada. Contacta al administrador del sistema.'
+                : 'Tu cuenta está desactivada. Contacta al administrador del sistema.';
+
             if ($request->expectsJson()) {
                 return response()->json([
-                    'message' => 'Tu cuenta está desactivada. Contacta al administrador del sistema.',
+                    'message' => $message,
                 ], 403);
             }
 
@@ -35,7 +39,7 @@ class EnsureUserIsActive
             return redirect()
                 ->route('login')
                 ->withErrors([
-                    'email' => 'Tu cuenta está desactivada. Contacta al administrador del sistema.',
+                    'email' => $message,
                 ]);
         }
 

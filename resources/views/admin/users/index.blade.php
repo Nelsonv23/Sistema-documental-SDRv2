@@ -111,6 +111,11 @@
                             @php
                                 $listedRole = $listedUser->getRoleNames()->first() ?? 'Sin rol';
                                 $isSelf = $listedUser->is(auth()->user());
+                                $isMasterAdmin = $listedUser->isMasterAdmin();
+                                $isLastActiveAdmin = $listedUser->is_active
+                                    && $listedUser->hasRole('Administrador')
+                                    && ($activeAdminsCount ?? 0) <= 1;
+                                $canDelete = ! $isSelf && ! $isMasterAdmin && ! $isLastActiveAdmin;
                             @endphp
                             <tr>
                                 <td>
@@ -184,6 +189,21 @@
                                                     </button>
                                                 @endif
                                             </form>
+
+                                            @if ($canDelete)
+                                                <form method="POST"
+                                                      action="{{ route('admin.users.destroy', $listedUser) }}"
+                                                      class="d-inline"
+                                                      data-user-name="{{ $listedUser->name }}"
+                                                      onsubmit="return confirm('¿Eliminar al usuario ' + this.dataset.userName + '? Se revocarán sus permisos y sesiones activas, pero se conservarán sus documentos, comentarios y registros históricos.');">
+                                                    @csrf
+                                                    @method('DELETE')
+                                                    <button type="submit" class="btn btn-sm btn-danger">
+                                                        <i data-lucide="trash-2" class="ta-icon-xs"></i>
+                                                        <span>Eliminar</span>
+                                                    </button>
+                                                </form>
+                                            @endif
                                         @endif
                                     </div>
                                 </td>

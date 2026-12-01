@@ -355,7 +355,7 @@
                                         <span class="ta-badge ta-badge-neutral text-uppercase me-1">{{ $doc->extension ?: 'DOC' }}</span>
                                         <span style="color: var(--ta-text-muted);">{{ $sizeLabel }}</span>
                                     </td>
-                                    <td style="color: var(--ta-text-muted);">{{ $doc->creator?->name ?? 'Sistema' }}</td>
+                                    <td style="color: var(--ta-text-muted);">{{ $doc->creator?->name ?? 'Sistema' }}@include('partials.user-status-tag', ['targetUser' => $doc->creator])</td>
                                     <td style="color: var(--ta-text-muted);">{{ $doc->updated_at?->format('d/m/Y H:i') }}</td>
                                     <td class="text-end">
                                         <div class="d-inline-flex gap-1">

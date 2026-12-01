@@ -75,6 +75,7 @@ Route::middleware(['auth', EnsureUserIsActive::class])->group(function () {
                 Route::patch('/{user}', [AdminUserController::class, 'update'])->name('update');
                 Route::patch('/{user}/role', [AdminUserController::class, 'updateRole'])->name('update-role');
                 Route::patch('/{user}/toggle-status', [AdminUserController::class, 'toggleStatus'])->name('toggle-status');
+                Route::delete('/{user}', [AdminUserController::class, 'destroy'])->name('destroy');
             });
 
             Route::get('/trash', [TrashController::class, 'index'])->name('trash.index');

@@ -32,9 +32,9 @@ class AuditLogController extends Controller
             ->orderBy('action')
             ->pluck('action');
 
-        $actors = User::query()
+        $actors = User::withTrashed()
             ->orderBy('name')
-            ->get(['id', 'name', 'email']);
+            ->get(['id', 'name', 'email', 'deleted_at']);
 
         return view('admin.audit-logs.index', [
             'logs' => $logs,

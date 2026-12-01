@@ -145,7 +145,7 @@
                                         <a href="{{ route('folders.show', $doc->folder) }}">{{ $doc->folder->name }}</a>
                                     @endif
                                 </td>
-                                <td style="color: var(--ta-text-muted);">{{ $doc->creator?->name ?? 'Sistema' }}</td>
+                                <td style="color: var(--ta-text-muted);">{{ $doc->creator?->name ?? 'Sistema' }}@include('partials.user-status-tag', ['targetUser' => $doc->creator])</td>
                                 <td style="color: var(--ta-text-muted);">{{ $doc->created_at?->format('d/m/Y H:i') }}</td>
                                 <td class="text-end">
                                     <div class="d-inline-flex gap-1">
