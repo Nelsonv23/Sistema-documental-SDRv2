@@ -255,6 +255,56 @@ class DocumentExplorerTest extends TestCase
             ->assertDontSee('R-01 Secreto Comercial.pdf');
     }
 
+    public function test_search_supports_case_insensitive_partial_matches_and_respects_deny_permissions(): void
+    {
+        Storage::fake('local');
+
+        $author = $this->createUserWithRole('Jefatura');
+        $colaborador = $this->createUserWithRole('Colaborador');
+
+        $allowedRoot = Folder::create(['name' => 'Legal']);
+        $allowedSub = Folder::create(['name' => 'Vigentes', 'parent_id' => $allowedRoot->id]);
+        $deniedSub = Folder::create(['name' => 'Restringidos', 'parent_id' => $allowedRoot->id]);
+
+        $this->permissions->grantAccess($allowedRoot, 'Jefatura');
+        $this->permissions->grantAccess($allowedRoot, 'Colaborador');
+        $this->permissions->denyAccess($deniedSub, $colaborador);
+
+        $this->actingAs($author)->postJson(route('documents.store', $allowedSub), [
+            'file' => UploadedFile::fake()->create('Contratos 2026.pdf', 10, 'application/pdf'),
+        ])->assertCreated();
+
+        $this->actingAs($author)->postJson(route('documents.store', $allowedSub), [
+            'file' => UploadedFile::fake()->create('Presupuesto_2026.pdf', 10, 'application/pdf'),
+        ])->assertCreated();
+
+        $this->actingAs($author)->postJson(route('documents.store', $deniedSub), [
+            'file' => UploadedFile::fake()->create('Contratos 2026 Confidenciales.pdf', 10, 'application/pdf'),
+        ])->assertCreated();
+
+        // Búsqueda en minúsculas encuentra título con mayúsculas en carpeta autorizada y excluye DENY.
+        $this->actingAs($colaborador)
+            ->get(route('documents.search', ['q' => 'contratos']))
+            ->assertOk()
+            ->assertSee('Contratos 2026.pdf')
+            ->assertDontSee('Contratos 2026 Confidenciales.pdf')
+            ->assertDontSee('Presupuesto_2026.pdf');
+
+        // Subcadena parcial interna insensible a mayúsculas también encuentra el documento autorizado.
+        $this->actingAs($colaborador)
+            ->get(route('documents.search', ['q' => 'TrAtOs']))
+            ->assertOk()
+            ->assertSee('Contratos 2026.pdf')
+            ->assertDontSee('Contratos 2026 Confidenciales.pdf');
+
+        // Los comodines LIKE (% y _) se escapan literalmente.
+        $this->actingAs($colaborador)
+            ->get(route('documents.search', ['q' => '_']))
+            ->assertOk()
+            ->assertSee('Presupuesto_2026.pdf')
+            ->assertDontSee('Contratos 2026.pdf');
+    }
+
     public function test_clean_orphans_command_deletes_only_old_unreferenced_files(): void
     {
         Storage::fake('local');

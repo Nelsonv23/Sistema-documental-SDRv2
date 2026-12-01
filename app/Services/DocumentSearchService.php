@@ -53,7 +53,7 @@ class DocumentSearchService
                 }
 
                 $subtreeIds = Folder::query()
-                    ->where('path', 'like', $targetFolder->path.'%')
+                    ->where('path', 'like', $this->escapeLike($targetFolder->path).'%')
                     ->pluck('id')
                     ->map(fn ($id): int => (int) $id)
                     ->all();
@@ -73,10 +73,11 @@ class DocumentSearchService
             ->with(['folder', 'currentVersion', 'creator'])
             ->whereIn('documents.folder_id', $folderIds);
 
-        $searchTerm = trim((string) ($filters['q'] ?? ''));
+        $searchTerm = preg_replace('/\s+/u', ' ', trim((string) ($filters['q'] ?? ''))) ?? '';
         if ($searchTerm !== '') {
+            $normalizedTerm = mb_strtolower($searchTerm, 'UTF-8');
             $tokens = array_values(array_filter(
-                preg_split('/\s+/u', $searchTerm) ?: [],
+                explode(' ', $normalizedTerm),
                 fn (string $token): bool => $token !== ''
             ));
 
@@ -89,16 +90,21 @@ class DocumentSearchService
             }
             $booleanQuery = implode(' ', $booleanTokens);
 
-            $query->where(function (Builder $subQuery) use ($booleanQuery, $tokens): void {
+            $query->where(function (Builder $subQuery) use ($booleanQuery, $normalizedTerm, $tokens): void {
                 if ($booleanQuery !== '') {
                     $subQuery->whereRaw('MATCH(documents.name) AGAINST(? IN BOOLEAN MODE)', [$booleanQuery]);
                 }
 
-                $subQuery->orWhere(function (Builder $likeQuery) use ($tokens): void {
-                    foreach ($tokens as $token) {
-                        $likeQuery->where('documents.name', 'like', '%'.$this->escapeLike($token).'%');
-                    }
-                });
+                // Coincidencia parcial insensible a mayúsculas/minúsculas (utf8mb4_unicode_ci) con escape de comodines.
+                $subQuery->orWhere('documents.name', 'like', '%'.$this->escapeLike($normalizedTerm).'%');
+
+                if (count($tokens) > 1) {
+                    $subQuery->orWhere(function (Builder $likeQuery) use ($tokens): void {
+                        foreach ($tokens as $token) {
+                            $likeQuery->where('documents.name', 'like', '%'.$this->escapeLike($token).'%');
+                        }
+                    });
+                }
             });
         }
 

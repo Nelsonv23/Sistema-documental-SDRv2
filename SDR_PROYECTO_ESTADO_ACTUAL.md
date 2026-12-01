@@ -54,7 +54,7 @@
   - `DocumentController`, `CommentController`, `NotificationController`, `ProfileController`, `SearchController`
   - `Admin\AdminUserController`, `Admin\TrashController`, `Admin\AuditLogController`
 - **Middleware (`app/Http/Middleware/`):** `EnsureUserIsActive`
-- **Servicios (`app/Services/`):** `FolderPermissionService`, `DocumentStorageService`, `DocumentSearchService`, `AuditLogger`
+- **Servicios (`app/Services/`):** `FolderPermissionService`, `DocumentStorageService`, `DocumentSearchService` (búsqueda híbrida FULLTEXT + `LIKE` parametrizado parcial e insensible a mayúsculas/minúsculas sobre `utf8mb4_unicode_ci` con escape de comodines `%`/`_` y filtrado estricto por carpetas autorizadas/DENY), `AuditLogger`
 - **Políticas y Observer:** `FolderPolicy`, `DocumentPolicy`, `FolderObserver`
 - **Comandos Artisan (`app/Console/Commands/`):** `PurgeTrashedDocuments`, `CleanOrphanDocuments`, `ArchiveOldAuditLogs`
 
@@ -87,7 +87,8 @@
 
 1. **Registrar los commits locales y subir a `origin/main`:**
    - Primer commit (`Feat(auth): agregar boton para mostrar u ocultar contrasena en login`): `resources/views/auth/login.blade.php`, `resources/views/layouts/guest.blade.php` y actualización en `SDR_PROYECTO_ESTADO_ACTUAL.md`.
-   - Subir también la documentación de seguimiento (`SDR_PROYECTO_ESTADO_ACTUAL.md`, `CLAUDE.md`, `.agent/rules/contexto_sdr.md`, `.agent/rules/memoria-proyecto.md`) a `origin/main`.
+   - Segundo commit (`Feat(search): habilitar coincidencia parcial insensible a mayusculas en buscador`): `app/Services/DocumentSearchService.php`, `tests/Feature/DocumentExplorerTest.php` y actualización en `SDR_PROYECTO_ESTADO_ACTUAL.md`.
+   - Subir la rama `main` a `origin/main` (incluyendo la documentación de seguimiento).
 2. **Desplegar los últimos cambios en Staging (`https://pruebas.sdrservicios.cl`):**
    - En `~/sdr-v2-staging`, ejecutar `git pull origin main` (para incorporar desde `cd11758` hasta `5793e64`, la mejora del login y la documentación) seguido de `php artisan view:clear && php artisan config:clear && php artisan route:clear`.
 3. **Validación funcional con usuarios en Staging:**
