@@ -362,15 +362,7 @@
                                             <a href="{{ route('documents.show', $doc) }}" class="btn btn-sm btn-outline-secondary" title="Detalle y comentarios">
                                                 <i data-lucide="message-square" class="ta-icon-xs"></i>
                                             </a>
-                                            @if ($storage->isPreviewable($doc->extension))
-                                                <a href="{{ route('documents.preview', $doc) }}"
-                                                   target="_blank"
-                                                   rel="noopener"
-                                                   class="btn btn-sm btn-outline-primary">
-                                                    <i data-lucide="eye" class="ta-icon-xs"></i>
-                                                    <span>Ver</span>
-                                                </a>
-                                            @endif
+                                            @include('partials.document-preview-button', ['doc' => $doc, 'storage' => $storage])
                                             <a href="{{ route('documents.download', $doc) }}" class="btn btn-sm btn-outline-secondary">
                                                 <i data-lucide="download" class="ta-icon-xs"></i>
                                                 <span>Descargar</span>
@@ -548,6 +540,8 @@
             </div>
         @endcan
     @endif
+
+    @include('partials.document-preview-modal')
 @endsection
 
 @push('scripts')

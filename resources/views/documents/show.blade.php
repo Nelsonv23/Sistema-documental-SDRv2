@@ -16,7 +16,7 @@
 @section('page-subtitle', 'Detalle del documento, vista previa y comentarios del equipo.')
 
 @section('page-actions')
-    @if ($isPreviewable)
+    @if ($isInlinePreviewable)
         <a href="{{ route('documents.preview', $document) }}" target="_blank" rel="noopener" class="btn btn-outline-secondary">
             <i data-lucide="external-link" class="ta-icon-sm"></i>
             <span>Abrir vista previa</span>
@@ -45,9 +45,9 @@
 @section('content')
     @php
         $sizeBytes = $document->currentVersion?->size ?? 0;
-        $sizeLabel = $sizeBytes >= 1048576
-            ? number_format($sizeBytes / 1048576, 2).' MB'
-            : number_format(max(1, (int) ceil($sizeBytes / 1024))).' KB';
+        $sizeLabel = $storage->formatSize($sizeBytes);
+        $extLabel = strtoupper($document->extension ?: 'archivo');
+        $authorLabel = $document->creator?->name ?? 'Sistema';
     @endphp
 
     <div class="row g-4">
@@ -78,26 +78,86 @@
                 </div>
             </div>
 
-            @if ($isPreviewable)
-                <div class="ta-card">
-                    <div class="ta-card-header">
-                        <h2 class="ta-card-title">Vista previa</h2>
+            <div class="ta-card">
+                <div class="ta-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <h2 class="ta-card-title mb-0">Vista previa del documento</h2>
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        @if ($isInlinePreviewable)
+                            <a href="{{ route('documents.preview', $document) }}"
+                               target="_blank"
+                               rel="noopener"
+                               class="btn btn-sm btn-outline-secondary">
+                                <i data-lucide="external-link" class="ta-icon-xs"></i>
+                                <span>Abrir en pestaña nueva</span>
+                            </a>
+                        @endif
+                        <a href="{{ route('documents.download', $document) }}" class="btn btn-sm btn-primary">
+                            <i data-lucide="download" class="ta-icon-xs"></i>
+                            <span>Descargar archivo</span>
+                        </a>
                     </div>
-                    <div class="ta-card-body text-center" style="background-color: var(--ta-bg-subtle);">
-                        @if ($isImage)
+                </div>
+                <div class="ta-card-body" style="background-color: var(--ta-bg-subtle);">
+                    @if ($previewType === 'image')
+                        <div class="text-center">
                             <img src="{{ route('documents.preview', $document) }}"
                                  alt="{{ $document->name }}"
                                  class="img-fluid rounded-3 border bg-white"
-                                 style="max-height: 520px;">
-                        @else
-                            <iframe src="{{ route('documents.preview', $document) }}"
-                                    title="Vista previa de {{ $document->name }}"
-                                    class="w-100 border rounded-3 bg-white"
-                                    style="height: 520px;"></iframe>
-                        @endif
-                    </div>
+                                 style="max-height: 540px; object-fit: contain;">
+                        </div>
+                    @elseif ($previewType === 'pdf')
+                        <iframe sandbox="allow-same-origin allow-scripts"
+                                src="{{ route('documents.preview', $document) }}"
+                                title="Vista previa de {{ $document->name }}"
+                                class="w-100 border rounded-3 bg-white"
+                                style="height: 560px;"></iframe>
+                    @elseif ($previewType === 'text')
+                        <iframe sandbox
+                                src="{{ route('documents.preview', $document) }}"
+                                title="Vista previa de {{ $document->name }}"
+                                class="w-100 border rounded-3 bg-white"
+                                style="height: 520px;"></iframe>
+                    @elseif ($previewType === 'docx')
+                        @include('partials.docx-renderer-script')
+                        <div id="sdr-detail-docx-preview"
+                             data-preview-url="{{ route('documents.preview', ['document' => $document, 'viewer' => 'mammoth']) }}"
+                             class="rounded-3 p-3 p-md-4"
+                             style="background-color: var(--sdr-surface-bg); border: 1px solid var(--sdr-border-color); min-height: 240px; max-height: 560px; overflow-y: auto;"></div>
+                        <div id="sdr-detail-docx-fallback" class="ta-empty-state py-4 d-none">
+                            <div class="ta-empty-state__icon mx-auto mb-3">
+                                <i data-lucide="file-down" class="ta-icon"></i>
+                            </div>
+                            <h5 class="mb-2" style="color: var(--ta-text-primary);">No fue posible previsualizar este Word en el navegador</h5>
+                            <p class="small mb-3" style="color: var(--ta-text-muted);">
+                                Descarga el archivo directamente para visualizarlo en tu equipo.
+                            </p>
+                            <a href="{{ route('documents.download', $document) }}" class="btn btn-primary btn-sm">
+                                <i data-lucide="download" class="ta-icon-xs"></i>
+                                <span>Descargar archivo</span>
+                            </a>
+                        </div>
+                    @else
+                        <div class="ta-empty-state py-5">
+                            <div class="ta-empty-state__icon mx-auto mb-3">
+                                <i data-lucide="file-down" class="ta-icon"></i>
+                            </div>
+                            <h5 class="mb-2" style="color: var(--ta-text-primary);">Este formato requiere descarga directa</h5>
+                            <p class="small mb-3 mx-auto" style="max-width: 440px; color: var(--ta-text-muted);">
+                                Los archivos {{ $extLabel }} no se renderizan directamente en el navegador para mantener la integridad y seguridad del documento.
+                            </p>
+                            <div class="d-flex flex-wrap justify-content-center gap-2 mb-4 small" style="color: var(--ta-text-muted);">
+                                <span class="ta-badge ta-badge-neutral text-uppercase">{{ $extLabel }}</span>
+                                <span class="ta-badge ta-badge-neutral">{{ $sizeLabel }}</span>
+                                <span class="ta-badge ta-badge-neutral">Autor: {{ $authorLabel }}</span>
+                            </div>
+                            <a href="{{ route('documents.download', $document) }}" class="btn btn-primary">
+                                <i data-lucide="download" class="ta-icon-sm"></i>
+                                <span>Descargar archivo</span>
+                            </a>
+                        </div>
+                    @endif
                 </div>
-            @endif
+            </div>
         </div>
 
         <div class="col-lg-5">
@@ -168,3 +228,28 @@
         </div>
     </div>
 @endsection
+
+@if ($isDocx)
+    @push('scripts')
+        <script>
+            document.addEventListener('DOMContentLoaded', () => {
+                const container = document.getElementById('sdr-detail-docx-preview');
+                const fallback = document.getElementById('sdr-detail-docx-fallback');
+                if (!container || typeof window.sdrRenderDocxPreview !== 'function') {
+                    return;
+                }
+
+                window.sdrRenderDocxPreview({
+                    url: container.dataset.previewUrl,
+                    container,
+                    onFallback: () => {
+                        container.classList.add('d-none');
+                        if (fallback) {
+                            fallback.classList.remove('d-none');
+                        }
+                    },
+                });
+            });
+        </script>
+    @endpush
+@endif

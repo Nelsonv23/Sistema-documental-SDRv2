@@ -1660,3 +1660,49 @@ input[type="file"].form-control::file-selector-button {
   border-color: #2563eb;
   color: #ffffff;
 }
+
+/* ---------- Visor DOCX cliente (Mammoth) ---------- */
+.sdr-docx-surface {
+  color: var(--ta-text-primary);
+  font-size: 0.925rem;
+  line-height: 1.65;
+  text-align: left;
+  word-break: break-word;
+}
+
+.sdr-docx-surface h1,
+.sdr-docx-surface h2,
+.sdr-docx-surface h3,
+.sdr-docx-surface h4 {
+  color: var(--ta-text-heading);
+  font-weight: 600;
+  margin-top: 1.15rem;
+  margin-bottom: 0.55rem;
+}
+
+.sdr-docx-surface p {
+  margin-bottom: 0.75rem;
+}
+
+.sdr-docx-surface table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 1rem;
+  font-size: 0.85rem;
+}
+
+.sdr-docx-surface th,
+.sdr-docx-surface td {
+  border: 1px solid var(--sdr-border-color);
+  padding: 0.45rem 0.65rem;
+}
+
+.sdr-docx-surface th {
+  background-color: var(--sdr-surface-subtle);
+  font-weight: 600;
+}
+
+.sdr-docx-surface img {
+  max-width: 100%;
+  height: auto;
+}

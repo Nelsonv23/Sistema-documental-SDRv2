@@ -37,9 +37,68 @@ class DocumentStorageService
         'txt',
     ];
 
+    public const IMAGE_EXTENSIONS = [
+        'jpg',
+        'jpeg',
+        'png',
+        'gif',
+        'webp',
+    ];
+
+    public const CLIENT_PREVIEW_EXTENSIONS = [
+        'docx',
+    ];
+
     public function isPreviewable(?string $extension): bool
     {
         return $extension !== null && in_array(strtolower($extension), self::PREVIEW_EXTENSIONS, true);
+    }
+
+    public function isImage(?string $extension): bool
+    {
+        return $extension !== null && in_array(strtolower($extension), self::IMAGE_EXTENSIONS, true);
+    }
+
+    public function isDocx(?string $extension): bool
+    {
+        return $extension !== null && in_array(strtolower($extension), self::CLIENT_PREVIEW_EXTENSIONS, true);
+    }
+
+    public function isModalPreviewable(?string $extension): bool
+    {
+        return $this->isPreviewable($extension) || $this->isDocx($extension);
+    }
+
+    public function previewType(?string $extension): string
+    {
+        $ext = strtolower((string) $extension);
+
+        if ($ext === 'pdf') {
+            return 'pdf';
+        }
+
+        if ($this->isImage($ext)) {
+            return 'image';
+        }
+
+        if ($ext === 'txt') {
+            return 'text';
+        }
+
+        if ($this->isDocx($ext)) {
+            return 'docx';
+        }
+
+        return 'unsupported';
+    }
+
+    public function formatSize(int $bytes): string
+    {
+        if ($bytes >= 1048576) {
+            return number_format($bytes / 1048576, 2).' MB';
+        }
+
+        return number_format(max(1, (int) ceil($bytes / 1024))).' KB';
     }
 
     public function findDuplicate(Folder $folder, string $filename): ?Document
@@ -192,11 +251,16 @@ class DocumentStorageService
         }
 
         if ($inline && $this->isPreviewable($document->extension)) {
+            $mimeType = $version->mime_type ?: 'application/octet-stream';
+            if (strtolower((string) $document->extension) === 'txt' && ! str_contains(strtolower($mimeType), 'charset=')) {
+                $mimeType = 'text/plain; charset=UTF-8';
+            }
+
             return Storage::disk($version->storage_disk)->response(
                 $version->storage_key,
                 $document->name,
                 [
-                    'Content-Type' => $version->mime_type ?: 'application/octet-stream',
+                    'Content-Type' => $mimeType,
                     'X-Content-Type-Options' => 'nosniff',
                 ]
             );

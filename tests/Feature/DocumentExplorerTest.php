@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\AuditLog;
 use App\Models\Document;
 use App\Models\DocumentVersion;
 use App\Models\Folder;
@@ -475,5 +476,164 @@ class DocumentExplorerTest extends TestCase
             ->assertSee('0 subcarpetas')
             ->assertSee('1 archivo')
             ->assertViewHas('expandedFolderIds', [$sgi->id, $calidad->id]);
+    }
+
+    public function test_preview_serves_inline_for_supported_formats_enforces_deny_and_logs_audit(): void
+    {
+        Storage::fake('local');
+
+        $admin = $this->createUserWithRole('Administrador');
+        $colaborador = $this->createUserWithRole('Colaborador', ['name' => 'Elena Morales']);
+
+        $root = Folder::create(['name' => 'Repositorio', 'created_by' => $admin->id]);
+        $deniedSub = Folder::create(['name' => 'Confidencial', 'parent_id' => $root->id, 'created_by' => $admin->id]);
+
+        $this->permissions->grantAccess($root, 'Colaborador', $admin);
+        $this->permissions->denyAccess($deniedSub, $colaborador, $admin);
+
+        $pdfDoc = Document::findOrFail(
+            $this->actingAs($admin)->postJson(route('documents.store', $root), [
+                'file' => UploadedFile::fake()->create('Guia.pdf', 12, 'application/pdf'),
+            ])->assertCreated()->json('id')
+        );
+
+        $txtDoc = Document::findOrFail(
+            $this->actingAs($admin)->postJson(route('documents.store', $root), [
+                'file' => UploadedFile::fake()->createWithContent('Notas.txt', 'Contenido UTF-8 ñandú'),
+            ])->assertCreated()->json('id')
+        );
+
+        $imgDoc = Document::findOrFail(
+            $this->actingAs($admin)->postJson(route('documents.store', $root), [
+                'file' => UploadedFile::fake()->image('Diagrama.png', 100, 100),
+            ])->assertCreated()->json('id')
+        );
+
+        $docxDoc = Document::findOrFail(
+            $this->actingAs($admin)->postJson(route('documents.store', $root), [
+                'file' => UploadedFile::fake()->create(
+                    'Contrato.docx',
+                    15,
+                    'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+                ),
+            ])->assertCreated()->json('id')
+        );
+
+        $deniedTxt = Document::findOrFail(
+            $this->actingAs($admin)->postJson(route('documents.store', $deniedSub), [
+                'file' => UploadedFile::fake()->createWithContent('Secreto.txt', 'Solo admin'),
+            ])->assertCreated()->json('id')
+        );
+
+        // PDF, TXT e imagen sirven inline con nosniff y registran document.viewed.
+        $pdfRes = $this->actingAs($colaborador)->get(route('documents.preview', $pdfDoc))->assertOk();
+        $this->assertStringContainsString('inline', (string) $pdfRes->headers->get('Content-Disposition'));
+        $this->assertSame('nosniff', $pdfRes->headers->get('X-Content-Type-Options'));
+
+        $txtRes = $this->actingAs($colaborador)->get(route('documents.preview', $txtDoc))->assertOk();
+        $this->assertStringContainsString('inline', (string) $txtRes->headers->get('Content-Disposition'));
+        $this->assertStringContainsString('text/plain', (string) $txtRes->headers->get('Content-Type'));
+        $this->assertStringContainsString('UTF-8', strtoupper((string) $txtRes->headers->get('Content-Type')));
+
+        $imgRes = $this->actingAs($colaborador)->get(route('documents.preview', $imgDoc))->assertOk();
+        $this->assertStringContainsString('inline', (string) $imgRes->headers->get('Content-Disposition'));
+
+        // Stream autenticado para visor cliente Mammoth en DOCX registra document.viewed.
+        $this->actingAs($colaborador)
+            ->get(route('documents.preview', ['document' => $docxDoc, 'viewer' => 'mammoth']))
+            ->assertOk();
+
+        foreach ([$pdfDoc->id, $txtDoc->id, $imgDoc->id, $docxDoc->id] as $viewedId) {
+            $this->assertDatabaseHas('audit_logs', [
+                'action' => 'document.viewed',
+                'actor_id' => $colaborador->id,
+                'target_id' => $viewedId,
+            ]);
+        }
+
+        // Subcarpeta con DENY bloquea con 403 y no registra acceso exitoso.
+        $this->actingAs($colaborador)
+            ->get(route('documents.preview', $deniedTxt))
+            ->assertForbidden();
+
+        $this->assertSame(0, AuditLog::where('action', 'document.viewed')->where('target_id', $deniedTxt->id)->count());
+    }
+
+    public function test_explorer_search_and_detail_views_render_preview_controls_by_format(): void
+    {
+        Storage::fake('local');
+
+        $admin = $this->createUserWithRole('Administrador', ['name' => 'Admin Visor']);
+        $folder = Folder::create(['name' => 'Documentos Visor', 'created_by' => $admin->id]);
+
+        $pdfDoc = Document::findOrFail(
+            $this->actingAs($admin)->postJson(route('documents.store', $folder), [
+                'file' => UploadedFile::fake()->create('Politica.pdf', 12, 'application/pdf'),
+            ])->assertCreated()->json('id')
+        );
+        $docxDoc = Document::findOrFail(
+            $this->actingAs($admin)->postJson(route('documents.store', $folder), [
+                'file' => UploadedFile::fake()->create(
+                    'Acta.docx',
+                    14,
+                    'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+                ),
+            ])->assertCreated()->json('id')
+        );
+        $txtDoc = Document::findOrFail(
+            $this->actingAs($admin)->postJson(route('documents.store', $folder), [
+                'file' => UploadedFile::fake()->createWithContent('Bitacora.txt', 'Linea 1'),
+            ])->assertCreated()->json('id')
+        );
+        $xlsxDoc = Document::findOrFail(
+            $this->actingAs($admin)->postJson(route('documents.store', $folder), [
+                'file' => UploadedFile::fake()->create(
+                    'Matriz.xlsx',
+                    20,
+                    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+                ),
+            ])->assertCreated()->json('id')
+        );
+
+        // Explorador (folders.show): incluye modal y triggers Ver para PDF, DOCX y TXT, no para XLSX.
+        $folderRes = $this->actingAs($admin)->get(route('folders.show', $folder))->assertOk();
+        $folderRes->assertSee('id="sdrPreviewModal"', false)
+            ->assertSee('data-doc-name="Politica.pdf"', false)
+            ->assertSee('data-doc-name="Acta.docx"', false)
+            ->assertSee('data-doc-name="Bitacora.txt"', false)
+            ->assertDontSee('data-doc-name="Matriz.xlsx"', false);
+
+        // Búsqueda (documents.search): incluye modal y triggers Ver para formatos soportados.
+        $searchRes = $this->actingAs($admin)->get(route('documents.search'))->assertOk();
+        $searchRes->assertSee('id="sdrPreviewModal"', false)
+            ->assertSee('data-preview-type="pdf"', false)
+            ->assertSee('data-preview-type="docx"', false)
+            ->assertSee('data-preview-type="text"', false)
+            ->assertDontSee('data-doc-name="Matriz.xlsx"', false);
+
+        // Detalle (documents.show): PDF con iframe sandbox, DOCX con contenedor Mammoth, XLSX con aviso de descarga.
+        $this->actingAs($admin)->get(route('documents.show', $pdfDoc))
+            ->assertOk()
+            ->assertSee('Vista previa del documento')
+            ->assertSee('<iframe sandbox="allow-same-origin allow-scripts"', false)
+            ->assertSee('Abrir en pestaña nueva');
+
+        $this->actingAs($admin)->get(route('documents.show', $txtDoc))
+            ->assertOk()
+            ->assertSee('Vista previa del documento')
+            ->assertSee('<iframe sandbox', false);
+
+        $this->actingAs($admin)->get(route('documents.show', $docxDoc))
+            ->assertOk()
+            ->assertSee('Vista previa del documento')
+            ->assertSee('id="sdr-detail-docx-preview"', false)
+            ->assertSee('mammoth.browser.min.js');
+
+        $this->actingAs($admin)->get(route('documents.show', $xlsxDoc))
+            ->assertOk()
+            ->assertSee('Vista previa del documento')
+            ->assertSee('Este formato requiere descarga directa')
+            ->assertSee('Descargar archivo')
+            ->assertSee('Autor: '.$admin->name);
     }
 }

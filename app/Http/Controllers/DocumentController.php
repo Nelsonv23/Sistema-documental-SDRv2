@@ -33,8 +33,12 @@ class DocumentController extends Controller
 
         return view('documents.show', [
             'document' => $document,
-            'isPreviewable' => $this->storage->isPreviewable($document->extension),
-            'isImage' => in_array(strtolower((string) $document->extension), ['jpg', 'jpeg', 'png', 'gif', 'webp'], true),
+            'storage' => $this->storage,
+            'previewType' => $this->storage->previewType($document->extension),
+            'isInlinePreviewable' => $this->storage->isPreviewable($document->extension),
+            'isPreviewable' => $this->storage->isModalPreviewable($document->extension),
+            'isImage' => $this->storage->isImage($document->extension),
+            'isDocx' => $this->storage->isDocx($document->extension),
         ]);
     }
 
@@ -123,8 +127,11 @@ class DocumentController extends Controller
         $document->loadMissing('currentVersion');
 
         $isInline = $this->storage->isPreviewable($document->extension);
-        $this->audit->log($isInline ? 'document.viewed' : 'document.downloaded', $document, [
+        $isClientPreview = $request->query('viewer') === 'mammoth' && $this->storage->isDocx($document->extension);
+
+        $this->audit->log(($isInline || $isClientPreview) ? 'document.viewed' : 'document.downloaded', $document, [
             'folder_id' => $document->folder_id,
+            'viewer' => $isClientPreview ? 'mammoth' : ($isInline ? 'inline' : 'download'),
         ], $user);
 
         return $this->storage->streamResponse($document, inline: true);

@@ -149,12 +149,7 @@
                                 <td style="color: var(--ta-text-muted);">{{ $doc->created_at?->format('d/m/Y H:i') }}</td>
                                 <td class="text-end">
                                     <div class="d-inline-flex gap-1">
-                                        @if ($storage->isPreviewable($doc->extension))
-                                            <a href="{{ route('documents.preview', $doc) }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary">
-                                                <i data-lucide="eye" class="ta-icon-xs"></i>
-                                                <span>Ver</span>
-                                            </a>
-                                        @endif
+                                        @include('partials.document-preview-button', ['doc' => $doc, 'storage' => $storage])
                                         <a href="{{ route('documents.download', $doc) }}" class="btn btn-sm btn-outline-secondary">
                                             <i data-lucide="download" class="ta-icon-xs"></i>
                                             <span>Descargar</span>
@@ -185,4 +180,6 @@
             @endif
         @endif
     </div>
+
+    @include('partials.document-preview-modal')
 @endsection
