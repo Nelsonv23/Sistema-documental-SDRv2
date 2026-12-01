@@ -1,6 +1,6 @@
 # SDR v2 — Estado Actual del Proyecto
 
-> **Documento vivo de seguimiento diario.** Última actualización: 2026-11-28 (commit base en `main`: `5793e64`).
+> **Documento vivo de seguimiento diario.** Última actualización: 2026-12-01 (commit base en `main`: `5793e64`, con cambios locales listos para commit de auth/documentación).
 > Complementa las reglas arquitectónicas cerradas definidas en [CLAUDE.md](CLAUDE.md) y `.agent/rules/contexto_sdr.md`.
 
 ---
@@ -59,8 +59,8 @@
 - **Comandos Artisan (`app/Console/Commands/`):** `PurgeTrashedDocuments`, `CleanOrphanDocuments`, `ArchiveOldAuditLogs`
 
 ### Vistas Blade (`resources/views/`)
-- **Layouts y parciales:** `layouts/app.blade.php`, `layouts/guest.blade.php`, `partials/sidebar.blade.php`, `partials/navbar.blade.php`, `partials/footer.blade.php`
-- **Autenticación:** `auth/login.blade.php`, `auth/forgot-password.blade.php`, `auth/reset-password.blade.php`
+- **Layouts y parciales:** `layouts/app.blade.php`, `layouts/guest.blade.php` (incluye Bootstrap 5.3, Lucide Icons y Alpine.js), `partials/sidebar.blade.php`, `partials/navbar.blade.php`, `partials/footer.blade.php`
+- **Autenticación:** `auth/login.blade.php` (con botón mostrar/ocultar contraseña en Alpine.js + Lucide `eye`/`eye-off`, manteniendo intacta la lógica de Fortify), `auth/forgot-password.blade.php`, `auth/reset-password.blade.php`
 - **Explorador documental SGI y documentos:**
   - `folders/index.blade.php`, `folders/show.blade.php`, `folders/permissions.blade.php`
   - `folders/partials/tree-panel.blade.php`, `folders/partials/tree-node.blade.php`
@@ -85,10 +85,11 @@
 
 > **Nota sobre el Explorador documental SGI de dos paneles:** ya fue implementado localmente y subido a `origin/main` en el commit `5793e64`.
 
-1. **Subir la documentación de seguimiento al repositorio (`origin/main`):**
-   - Hacer commit y `git push` de `SDR_PROYECTO_ESTADO_ACTUAL.md`, `CLAUDE.md`, `.agent/rules/contexto_sdr.md` y `.agent/rules/memoria-proyecto.md`.
+1. **Registrar los commits locales y subir a `origin/main`:**
+   - Primer commit (`Feat(auth): agregar boton para mostrar u ocultar contrasena en login`): `resources/views/auth/login.blade.php`, `resources/views/layouts/guest.blade.php` y actualización en `SDR_PROYECTO_ESTADO_ACTUAL.md`.
+   - Subir también la documentación de seguimiento (`SDR_PROYECTO_ESTADO_ACTUAL.md`, `CLAUDE.md`, `.agent/rules/contexto_sdr.md`, `.agent/rules/memoria-proyecto.md`) a `origin/main`.
 2. **Desplegar los últimos cambios en Staging (`https://pruebas.sdrservicios.cl`):**
-   - En `~/sdr-v2-staging`, ejecutar `git pull origin main` (para incorporar desde `cd11758` hasta `5793e64` y la documentación) seguido de `php artisan view:clear && php artisan config:clear && php artisan route:clear`.
+   - En `~/sdr-v2-staging`, ejecutar `git pull origin main` (para incorporar desde `cd11758` hasta `5793e64`, la mejora del login y la documentación) seguido de `php artisan view:clear && php artisan config:clear && php artisan route:clear`.
 3. **Validación funcional con usuarios en Staging:**
    - Probar en `https://pruebas.sdrservicios.cl`: explorador jerárquico SGI de dos paneles, creación/navegación de subcarpetas, subida concurrente de documentos, permisos con `DENY` absoluto, comentarios y campana/bandeja de notificaciones, modo claro/oscuro y perfil de usuario.
 4. **Paso a Producción (`https://intranet.sdrservicios.cl`):**
