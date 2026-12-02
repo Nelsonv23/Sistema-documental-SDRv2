@@ -28,7 +28,13 @@ class ExampleTest extends TestCase
             ->assertStatus(200)
             ->assertSee('tailadmin-sdr.css', false)
             ->assertSee('sdrNetworkMonitor', false)
-            ->assertSee('Explorador documental')
+            ->assertSee('Panel ejecutivo')
+            ->assertSee('Ir al Explorador')
             ->assertSee('Cerrar sesión');
+
+        $this->actingAs($user)
+            ->get(route('folders.index'))
+            ->assertStatus(200)
+            ->assertSee('Explorador documental');
     }
 }

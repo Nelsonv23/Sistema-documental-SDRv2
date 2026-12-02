@@ -1,6 +1,6 @@
 @php
-    $homeHref = \Illuminate\Support\Facades\Route::has('home') ? route('home') : url('/');
-    $foldersHref = \Illuminate\Support\Facades\Route::has('folders.index') ? route('folders.index') : $homeHref;
+    $dashboardHref = \Illuminate\Support\Facades\Route::has('dashboard') ? route('dashboard') : route('home');
+    $foldersHref = \Illuminate\Support\Facades\Route::has('folders.index') ? route('folders.index') : $dashboardHref;
     $searchHref = \Illuminate\Support\Facades\Route::has('documents.search') ? route('documents.search') : '#';
     $profileHref = \Illuminate\Support\Facades\Route::has('profile.edit') ? route('profile.edit') : '#';
     $notificationsHref = \Illuminate\Support\Facades\Route::has('notifications.index') ? route('notifications.index') : '#';
@@ -14,7 +14,7 @@
 
 <aside class="ta-sidebar" :class="{ 'is-open': mobileSidebarOpen }" aria-label="Menú principal">
     <div class="ta-sidebar-header" style="display: flex; justify-content: flex-start; align-items: center; padding: 0; height: auto; min-height: 100px;">
-        <a class="ta-brand-link" href="{{ $homeHref }}" style="display: flex; justify-content: flex-start; align-items: center; width: 100%; max-width: 100%; padding: 0; margin: 0;" title="SDR v2">
+        <a class="ta-brand-link" href="{{ $dashboardHref }}" style="display: flex; justify-content: flex-start; align-items: center; width: 100%; max-width: 100%; padding: 0; margin: 0;" title="SDR v2">
             <img src="{{ asset('images/brand/logo-version-azul.png') }}"
                  alt="SDR Servicios"
                  class="sdr-logo-light"
@@ -29,7 +29,14 @@
     <nav class="ta-sidebar-nav">
         <div class="ta-nav-group-label">Menú</div>
 
-        <a class="ta-nav-link {{ request()->routeIs('home') || request()->routeIs('folders.*') || request()->routeIs('documents.show') ? 'active' : '' }}"
+        <a class="ta-nav-link {{ request()->routeIs('dashboard') || request()->routeIs('home') ? 'active' : '' }}"
+           href="{{ $dashboardHref }}"
+           title="Inicio">
+            <i data-lucide="layout-dashboard" class="ta-icon"></i>
+            <span class="ta-nav-link-text">Inicio</span>
+        </a>
+
+        <a class="ta-nav-link {{ request()->routeIs('folders.*') || request()->routeIs('documents.show') ? 'active' : '' }}"
            href="{{ $foldersHref }}"
            title="Explorador">
             <i data-lucide="folder-open" class="ta-icon"></i>

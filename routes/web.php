@@ -4,6 +4,7 @@ use App\Http\Controllers\Admin\AdminUserController;
 use App\Http\Controllers\Admin\AuditLogController;
 use App\Http\Controllers\Admin\TrashController;
 use App\Http\Controllers\CommentController;
+use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\FolderController;
 use App\Http\Controllers\NotificationController;
@@ -13,10 +14,12 @@ use App\Http\Middleware\EnsureUserIsActive;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', EnsureUserIsActive::class])->group(function () {
-    Route::get('/', [FolderController::class, 'index'])->name('home');
+    Route::get('/', [DashboardController::class, 'index'])->name('home');
+    Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::redirect('/home', '/');
 
     // Explorador y gestión de carpetas
+    Route::get('/explorer', fn () => redirect()->route('folders.index'))->name('explorer');
     Route::get('/folders', [FolderController::class, 'index'])->name('folders.index');
     Route::post('/folders', [FolderController::class, 'store'])->name('folders.store');
     Route::get('/folders/{folder}', [FolderController::class, 'show'])->name('folders.show');

@@ -15,6 +15,8 @@ return [
 
     'default' => env('FILESYSTEM_DISK', 'local'),
 
+    'hosting_quota_mb' => (int) env('SDR_HOSTING_QUOTA_MB', 10240),
+
     /*
     |--------------------------------------------------------------------------
     | Filesystem Disks

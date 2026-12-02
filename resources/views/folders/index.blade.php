@@ -1,28 +1,15 @@
 @extends('layouts.app')
 
-@php
-    $currentUser = auth()->user();
-    $primaryRole = ($currentUser && method_exists($currentUser, 'getRoleNames'))
-        ? ($currentUser->getRoleNames()->first() ?? 'Colaborador')
-        : 'Colaborador';
-@endphp
-
 @section('title', 'Explorador documental')
 
 @section('breadcrumbs')
-    <li><span>Inicio</span></li>
+    <li><a href="{{ route('dashboard') }}">Inicio</a></li>
     <li><i data-lucide="chevron-right" class="ta-icon-xs"></i></li>
     <li class="active" aria-current="page">Explorador</li>
 @endsection
 
-@section('page-title')
-    <span class="d-inline-flex flex-wrap align-items-center gap-2">
-        <span>Bienvenido/a, {{ $currentUser?->name }}</span>
-        <span class="ta-badge ta-badge-brand">{{ $primaryRole }}</span>
-    </span>
-@endsection
-
-@section('page-subtitle', 'Explorador documental · Carpetas y archivos corporativos autorizados para tu cuenta.')
+@section('page-title', 'Explorador documental')
+@section('page-subtitle', 'Navega por la estructura jerárquica y carpetas corporativas autorizadas para tu cuenta.')
 
 @section('page-actions')
     @can('create', App\Models\Folder::class)
@@ -34,112 +21,6 @@
 @endsection
 
 @section('content')
-    {{-- 4 KPI Cards dinámicas por rol estilo Orchid --}}
-    <div class="row g-3 mb-4">
-        <div class="col-12 col-sm-6 col-xl-3">
-            <div class="ta-card ta-kpi-card h-100">
-                <div class="ta-card-body d-flex flex-column justify-content-between h-100">
-                    <div class="d-flex align-items-start justify-content-between gap-2">
-                        <div>
-                            <div class="small fw-medium" style="color: var(--ta-text-muted);">Carpetas disponibles</div>
-                            <div class="mt-1 fw-semibold" style="font-size: 1.65rem; color: var(--ta-text-primary); line-height: 1.2;">
-                                {{ $accessibleFoldersCount }}
-                            </div>
-                        </div>
-                        <span class="ta-stat-icon ta-stat-icon--brand">
-                            <i data-lucide="folder" class="ta-icon"></i>
-                        </span>
-                    </div>
-                    <div class="mt-3 pt-2 small" style="border-top: 1px solid var(--ta-border-divider); color: var(--ta-text-muted);">
-                        {{ $rootFoldersCount }} en nivel raíz
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <div class="col-12 col-sm-6 col-xl-3">
-            <div class="ta-card ta-kpi-card h-100">
-                <div class="ta-card-body d-flex flex-column justify-content-between h-100">
-                    <div class="d-flex align-items-start justify-content-between gap-2">
-                        <div>
-                            <div class="small fw-medium" style="color: var(--ta-text-muted);">Documentos activos</div>
-                            <div class="mt-1 fw-semibold" style="font-size: 1.65rem; color: var(--ta-text-primary); line-height: 1.2;">
-                                {{ $accessibleDocumentsCount }}
-                            </div>
-                        </div>
-                        <span class="ta-stat-icon ta-stat-icon--brand">
-                            <i data-lucide="files" class="ta-icon"></i>
-                        </span>
-                    </div>
-                    <div class="mt-3 pt-2 small" style="border-top: 1px solid var(--ta-border-divider); color: var(--ta-text-muted);">
-                        {{ $isAdmin ? 'Almacenamiento: '.$totalStorageFormatted : 'En tus carpetas autorizadas' }}
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <div class="col-12 col-sm-6 col-xl-3">
-            <div class="ta-card ta-kpi-card h-100">
-                <div class="ta-card-body d-flex flex-column justify-content-between h-100">
-                    <div class="d-flex align-items-start justify-content-between gap-2">
-                        <div>
-                            <div class="small fw-medium" style="color: var(--ta-text-muted);">Novedades (7 días)</div>
-                            <div class="mt-1 fw-semibold" style="font-size: 1.65rem; color: var(--ta-text-primary); line-height: 1.2;">
-                                {{ $recentDocumentsCount }}
-                            </div>
-                        </div>
-                        <span class="ta-stat-icon ta-stat-icon--brand">
-                            <i data-lucide="clock-3" class="ta-icon"></i>
-                        </span>
-                    </div>
-                    <div class="mt-3 pt-2 small" style="border-top: 1px solid var(--ta-border-divider); color: var(--ta-text-muted);">
-                        Subidos o actualizados recientemente
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <div class="col-12 col-sm-6 col-xl-3">
-            <div class="ta-card ta-kpi-card h-100">
-                <div class="ta-card-body d-flex flex-column justify-content-between h-100">
-                    @if ($isAdmin)
-                        <div class="d-flex align-items-start justify-content-between gap-2">
-                            <div>
-                                <div class="small fw-medium" style="color: var(--ta-text-muted);">En Papelera</div>
-                                <div class="mt-1 fw-semibold" style="font-size: 1.65rem; color: var(--ta-text-primary); line-height: 1.2;">
-                                    {{ $trashedDocumentsCount }}
-                                </div>
-                            </div>
-                            <span class="ta-stat-icon ta-stat-icon--brand">
-                                <i data-lucide="trash-2" class="ta-icon"></i>
-                            </span>
-                        </div>
-                        <div class="mt-3 pt-2 small" style="border-top: 1px solid var(--ta-border-divider);">
-                            <a href="{{ route('admin.trash.index') }}" class="fw-medium" style="color: #1d4ed8;">
-                                Gestionar papelera →
-                            </a>
-                        </div>
-                    @else
-                        <div class="d-flex align-items-start justify-content-between gap-2">
-                            <div>
-                                <div class="small fw-medium" style="color: var(--ta-text-muted);">Mis documentos</div>
-                                <div class="mt-1 fw-semibold" style="font-size: 1.65rem; color: var(--ta-text-primary); line-height: 1.2;">
-                                    {{ $myDocumentsCount }}
-                                </div>
-                            </div>
-                            <span class="ta-stat-icon ta-stat-icon--brand">
-                                <i data-lucide="file-check-2" class="ta-icon"></i>
-                            </span>
-                        </div>
-                        <div class="mt-3 pt-2 small" style="border-top: 1px solid var(--ta-border-divider); color: var(--ta-text-muted);">
-                            Archivos subidos por ti
-                        </div>
-                    @endif
-                </div>
-            </div>
-        </div>
-    </div>
-
     {{-- Explorador de dos paneles: Árbol jerárquico izquierda + Contenido raíz derecha --}}
     <div class="row g-3">
         <div class="col-12 col-lg-4 col-xl-3">

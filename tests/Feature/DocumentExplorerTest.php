@@ -3,9 +3,11 @@
 namespace Tests\Feature;
 
 use App\Models\AuditLog;
+use App\Models\Comment;
 use App\Models\Document;
 use App\Models\DocumentVersion;
 use App\Models\Folder;
+use App\Models\Notification;
 use App\Models\User;
 use App\Services\FolderPermissionService;
 use Database\Seeders\RolesAndPermissionsSeeder;
@@ -338,7 +340,7 @@ class DocumentExplorerTest extends TestCase
         Storage::disk('local')->assertExists($validKey);
     }
 
-    public function test_explorer_index_displays_personalized_welcome_and_role_specific_kpis(): void
+    public function test_explorer_index_renders_cleanly_without_kpi_cards_and_enforces_role_actions(): void
     {
         Storage::fake('local');
 
@@ -349,73 +351,193 @@ class DocumentExplorerTest extends TestCase
         $colaborador->syncRoles(['Colaborador']);
 
         $rootAllowed = Folder::create(['name' => 'General', 'created_by' => $admin->id]);
-        $subDenied = Folder::create(['name' => 'Privada', 'parent_id' => $rootAllowed->id, 'created_by' => $admin->id]);
+        $hiddenRoot = Folder::create(['name' => 'Dirección Privada', 'created_by' => $admin->id]);
         $this->permissions->grantAccess($rootAllowed, 'Colaborador', $admin);
+
+        // /explorer redirige limpiamente a /folders.
+        $this->actingAs($admin)->get('/explorer')->assertRedirect(route('folders.index'));
+
+        // Administrador ve Explorador puro sin KPI cards superiores y con botón Nueva carpeta.
+        $this->actingAs($admin)
+            ->get(route('folders.index'))
+            ->assertOk()
+            ->assertSee('Explorador documental')
+            ->assertSee('Estructura de carpetas')
+            ->assertSee('Carpetas autorizadas')
+            ->assertSee('Nueva carpeta')
+            ->assertSee('General')
+            ->assertSee('Dirección Privada')
+            ->assertDontSee('ta-kpi-card', false)
+            ->assertDontSee('En Papelera');
+
+        // Colaborador ve solo carpetas autorizadas, sin KPI cards ni Nueva carpeta.
+        $this->actingAs($colaborador)
+            ->get(route('folders.index'))
+            ->assertOk()
+            ->assertSee('Estructura de carpetas')
+            ->assertSee('General')
+            ->assertDontSee('Dirección Privada')
+            ->assertDontSee('Nueva carpeta')
+            ->assertDontSee('ta-kpi-card', false);
+    }
+
+    public function test_dashboard_displays_role_specific_kpis_hosting_quota_alerts_format_distribution_and_respects_deny(): void
+    {
+        Storage::fake('local');
+
+        $admin = User::factory()->create(['name' => 'Ana Administradora', 'is_active' => true]);
+        $admin->syncRoles(['Administrador']);
+
+        $jefatura = User::factory()->create(['name' => 'Sofía Jefatura', 'is_active' => true]);
+        $jefatura->syncRoles(['Jefatura']);
+
+        $colaborador = User::factory()->create(['name' => 'Luis Colaborador', 'is_active' => true]);
+        $colaborador->syncRoles(['Colaborador']);
+
+        User::factory()->create(['name' => 'Usuario Inactivo', 'is_active' => false]);
+
+        $rootAllowed = Folder::create(['name' => 'Operaciones', 'created_by' => $admin->id]);
+        $subDenied = Folder::create(['name' => 'Confidencial', 'parent_id' => $rootAllowed->id, 'created_by' => $admin->id]);
+        $this->permissions->grantAccess($rootAllowed, 'Jefatura', $admin);
+        $this->permissions->grantAccess($rootAllowed, 'Colaborador', $admin);
+        $this->permissions->denyAccess($subDenied, $jefatura, $admin);
         $this->permissions->denyAccess($subDenied, $colaborador, $admin);
 
-        // Subida propia en carpeta permitida + subida de Admin en carpeta permitida + subida en carpeta denegada + archivo en papelera.
-        $own = $this->actingAs($colaborador)->postJson(route('documents.store', $rootAllowed), [
-            'file' => UploadedFile::fake()->createWithContent('Propio.pdf', str_repeat('a', 2048)),
-        ])->assertCreated();
-        $other = $this->actingAs($admin)->postJson(route('documents.store', $rootAllowed), [
-            'file' => UploadedFile::fake()->createWithContent('Equipo.pdf', str_repeat('b', 2048)),
-        ])->assertCreated();
-        $denied = $this->actingAs($admin)->postJson(route('documents.store', $subDenied), [
-            'file' => UploadedFile::fake()->createWithContent('Secreto.pdf', str_repeat('c', 2048)),
+        // Subida propia del colaborador (PDF), de admin en carpeta permitida (DOCX) y en carpeta DENY (XLSX).
+        $ownPdf = $this->actingAs($colaborador)->postJson(route('documents.store', $rootAllowed), [
+            'file' => UploadedFile::fake()->createWithContent('Propio.pdf', str_repeat('a', 512000)),
         ])->assertCreated();
 
-        // Documento antiguo (> 7 días) para probar el filtro de Novedades (7 días).
-        $oldDoc = Document::findOrFail($other->json('id'));
-        Document::withoutTimestamps(function () use ($oldDoc): void {
-            $oldDoc->forceFill([
+        $allowedDocx = $this->actingAs($admin)->postJson(route('documents.store', $rootAllowed), [
+            'file' => UploadedFile::fake()->create(
+                'Manual.docx',
+                450,
+                'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+            ),
+        ])->assertCreated();
+
+        $deniedXlsx = $this->actingAs($admin)->postJson(route('documents.store', $subDenied), [
+            'file' => UploadedFile::fake()->create(
+                'Nomina_Secreta.xlsx',
+                50,
+                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+            ),
+        ])->assertCreated();
+
+        // Documento antiguo (> 7 días) para diferenciar Novedades (7 días) vs Mis aportes (30 días).
+        $docxModel = Document::findOrFail($allowedDocx->json('id'));
+        Document::withoutTimestamps(function () use ($docxModel): void {
+            $docxModel->forceFill([
                 'created_at' => now()->subDays(12),
                 'updated_at' => now()->subDays(12),
             ])->saveQuietly();
         });
 
-        // Documento en papelera para probar "En Papelera" en Administrador.
+        // Documento en papelera para métricas de Papelera del Administrador.
         $trashed = $this->actingAs($admin)->postJson(route('documents.store', $rootAllowed), [
-            'file' => UploadedFile::fake()->createWithContent('Papelera.pdf', str_repeat('d', 1024)),
+            'file' => UploadedFile::fake()->createWithContent('Papelera.txt', str_repeat('t', 2048)),
         ])->assertCreated();
         $this->actingAs($admin)->delete(route('documents.destroy', $trashed->json('id')))->assertRedirect();
 
-        // Vista Administrador: saludo, rol, 4 KPIs (incluye Papelera + Almacenamiento + botón Nueva carpeta).
-        $this->actingAs($admin)
-            ->get(route('folders.index'))
-            ->assertOk()
-            ->assertSee('Bienvenido/a, Ana Administradora')
+        // Comentarios: uno permitido y uno en documento de carpeta DENY.
+        Comment::create([
+            'document_id' => $ownPdf->json('id'),
+            'user_id' => $colaborador->id,
+            'body' => 'Comentario visible en operaciones',
+        ]);
+        Comment::create([
+            'document_id' => $deniedXlsx->json('id'),
+            'user_id' => $admin->id,
+            'body' => 'Comentario secreto',
+        ]);
+
+        // Notificaciones sin leer para Jefatura y Colaborador.
+        Notification::create([
+            'user_id' => $jefatura->id,
+            'type' => 'comment.created',
+            'title' => 'Aviso Jefatura',
+            'body' => 'Detalle',
+            'data' => [],
+        ]);
+        Notification::create([
+            'user_id' => $colaborador->id,
+            'type' => 'comment.created',
+            'title' => 'Aviso Colaborador',
+            'body' => 'Detalle',
+            'data' => [],
+        ]);
+
+        // Evento reciente de login fallido en últimas 24h.
+        AuditLog::create([
+            'actor_id' => null,
+            'actor_email' => 'fallido@sdr.local',
+            'action' => 'login_failed',
+            'target_label' => 'fallido@sdr.local',
+            'created_at' => now()->subHour(),
+        ]);
+
+        // Configurar cuota en 1 MB para validar cálculo de ocupación y alerta crítica >= 90%.
+        config()->set('filesystems.hosting_quota_mb', 1);
+
+        // 1. Dashboard Administrador: hosting quota >= 90%, usuarios, seguridad 24h, papelera, distribución y recientes.
+        $adminDashboard = $this->actingAs($admin)->get(route('dashboard'))->assertOk();
+        $adminDashboard->assertSee('Bienvenido/a, Ana Administradora')
             ->assertSee('Administrador')
-            ->assertSee('Carpetas disponibles')
             ->assertSee('Documentos activos')
-            ->assertSee('Novedades (7 días)')
+            ->assertSee('usados')
+            ->assertSee('disponibles')
+            ->assertSee('Alerta: supera el 90% de cuota')
+            ->assertSee('Usuarios activos')
+            ->assertSee('1 desactivados')
+            ->assertSee(route('admin.users.index'))
+            ->assertSee('Seguridad (24h)')
+            ->assertSee('1 fallido')
+            ->assertSee(route('admin.audit-logs.index'))
             ->assertSee('En Papelera')
             ->assertSee(route('admin.trash.index'))
-            ->assertSee('Almacenamiento: 6.00 KB')
-            ->assertSee('Nueva carpeta')
-            ->assertViewHas('accessibleFoldersCount', 2)
-            ->assertViewHas('rootFoldersCount', 1)
-            ->assertViewHas('accessibleDocumentsCount', 3)
-            ->assertViewHas('recentDocumentsCount', 2)
-            ->assertViewHas('trashedDocumentsCount', 1);
+            ->assertSee('Distribución por formato')
+            ->assertSee('Documentos recientes autorizados')
+            ->assertSee('Propio.pdf')
+            ->assertSee('Nomina_Secreta.xlsx')
+            ->assertSee('id="sdrPreviewModal"', false);
 
-        // Vista Colaborador: saludo, rol, KPIs respetando DENY, Mis documentos y sin botón Nueva carpeta.
-        $this->actingAs($colaborador)
-            ->get(route('folders.index'))
-            ->assertOk()
-            ->assertSee('Bienvenido/a, Luis Colaborador')
-            ->assertSee('Colaborador')
-            ->assertSee('Mis documentos')
-            ->assertSee('En tus carpetas autorizadas')
+        // 2. Dashboard Jefatura: KPIs propios y respeto estricto de DENY en métricas y recientes.
+        $jefaturaDashboard = $this->actingAs($jefatura)->get(route('dashboard'))->assertOk();
+        $jefaturaDashboard->assertSee('Bienvenido/a, Sofía Jefatura')
+            ->assertSee('Carpetas autorizadas')
+            ->assertSee('Documentos recientes (7 días)')
+            ->assertSee('Comentarios recientes (7 días)')
+            ->assertSee('Notificaciones sin leer')
+            ->assertSee('Propio.pdf')
+            ->assertDontSee('Nomina_Secreta.xlsx')
             ->assertDontSee('En Papelera')
-            ->assertDontSee('Nueva carpeta')
-            ->assertViewHas('accessibleFoldersCount', 1)
-            ->assertViewHas('rootFoldersCount', 1)
-            ->assertViewHas('accessibleDocumentsCount', 2)
-            ->assertViewHas('recentDocumentsCount', 1)
-            ->assertViewHas('myDocumentsCount', 1);
+            ->assertViewHas('teamMetrics', function (array $metrics): bool {
+                return $metrics['accessibleFoldersCount'] === 1
+                    && $metrics['recentDocumentsCount'] === 1
+                    && $metrics['recentCommentsCount'] === 1
+                    && $metrics['unreadNotificationsCount'] === 1;
+            });
 
-        $this->assertNotNull($own->json('id'));
-        $this->assertNotNull($denied->json('id'));
+        // 3. Dashboard Colaborador (también en /): excluye DENY de métricas, distribución y recientes.
+        $colaboradorDashboard = $this->actingAs($colaborador)->get(route('home'))->assertOk();
+        $colaboradorDashboard->assertSee('Bienvenido/a, Luis Colaborador')
+            ->assertSee('Documentos disponibles')
+            ->assertSee('Novedades (7 días)')
+            ->assertSee('Mis aportes (30 días)')
+            ->assertSee('Notificaciones sin leer')
+            ->assertSee('Propio.pdf')
+            ->assertSee('Manual.docx')
+            ->assertDontSee('Nomina_Secreta.xlsx')
+            ->assertDontSee('En Papelera')
+            ->assertViewHas('teamMetrics', function (array $metrics): bool {
+                return $metrics['accessibleDocumentsCount'] === 2
+                    && $metrics['recentDocumentsCount'] === 1
+                    && $metrics['myContributionsCount'] === 1
+                    && $metrics['unreadNotificationsCount'] === 1;
+            })
+            ->assertViewHas('formatDistribution', function (array $dist): bool {
+                return $dist['total'] === 2;
+            });
     }
 
     public function test_two_panel_hierarchical_folder_tree_respects_deny_auto_expands_and_shows_counts(): void

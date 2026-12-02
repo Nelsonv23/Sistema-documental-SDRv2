@@ -50,7 +50,8 @@
 
 ### Controladores, Middleware, Políticas, Servicios y Comandos (`app/`)
 - **Controladores (`app/Http/Controllers/`):**
-  - `FolderController` (`index`, `show`, `store`, `update`, `destroy`, `permissions`, `storePermission`, `destroyPermission`, `buildAccessibleTree`, `buildBreadcrumbs` — incluyendo el explorador documental de dos paneles SGI ya implementado en `5793e64`)
+  - `DashboardController` (`index` — Inicio `/dashboard` y `/`, KPIs por rol Administrador/Jefatura/Colaborador, cuota de hosting `hosting_quota_mb` con alertas `75%`/`90%`, distribución por formato y últimos 5 documentos autorizados con acceso rápido a vista previa)
+  - `FolderController` (`index`, `show`, `store`, `update`, `destroy`, `permissions`, `storePermission`, `destroyPermission`, `buildAccessibleTree`, `buildBreadcrumbs` — Explorador documental de dos paneles SGI en `/folders` y `/explorer` sin KPI cards superiores)
   - `DocumentController`, `CommentController`, `NotificationController`, `ProfileController`, `SearchController`
   - `Admin\AdminUserController` (incluye baja segura `destroy` con `SoftDeletes`, salvaguardas `403` de cuenta maestra/sesión activa/último admin activo, limpieza de permisos/notificaciones/tokens/sesiones, liberación de email único y auditoría inmutable), `Admin\TrashController`, `Admin\AuditLogController`
 - **Middleware (`app/Http/Middleware/`):** `EnsureUserIsActive` (expulsa cuentas desactivadas o eliminadas con `SoftDeletes`)
@@ -61,7 +62,8 @@
 ### Vistas Blade (`resources/views/`)
 - **Layouts y parciales:** `layouts/app.blade.php`, `layouts/guest.blade.php` (incluye Bootstrap 5.3, Lucide Icons y Alpine.js), `partials/sidebar.blade.php`, `partials/navbar.blade.php`, `partials/footer.blade.php`, `partials/user-status-tag.blade.php` (`(Usuario eliminado)` / `(Inactivo)`), `partials/document-preview-modal.blade.php`, `partials/document-preview-button.blade.php`, `partials/docx-renderer-script.blade.php`, `partials/pptx-renderer-script.blade.php` (visor privado multi-formato: `<iframe sandbox>` / `<img>`, `mammoth.browser.min.js` en cliente para `.docx`, `public/vendor/jszip/jszip.min.js` local en cliente para `.pptx` con tarjetas por diapositiva/imágenes Blob liberadas al cerrar, y descarga directa para `.ppt`/`.xlsx`/`.xls`/`.zip`)
 - **Autenticación:** `auth/login.blade.php` (con botón mostrar/ocultar contraseña en Alpine.js + Lucide `eye`/`eye-off`, manteniendo intacta la lógica de Fortify), `auth/forgot-password.blade.php`, `auth/reset-password.blade.php`
-- **Explorador documental SGI y documentos:**
+- **Explorador documental SGI, Dashboard y documentos:**
+  - `dashboard/index.blade.php` (Inicio ejecutivo por rol, barra de ocupación de hosting, gráfico SVG/CSS por formato y recientes autorizados)
   - `folders/index.blade.php`, `folders/show.blade.php`, `folders/permissions.blade.php`
   - `folders/partials/tree-panel.blade.php`, `folders/partials/tree-node.blade.php` (indicador de expansión con botón `24×24px`, ícono Lucide `chevron-right` `17px` `stroke-width: 2.25` en `#0049A4` con rotación suave `90deg` al expandir y espaciador alineado de `24×24px` para nodos hoja, estilos en `public/css/tailadmin-sdr.css`)
   - `documents/show.blade.php`, `documents/search.blade.php`
@@ -93,6 +95,7 @@
    - Quinto commit (vista previa privada multi-formato en Explorador, Búsqueda y Detalle): `DocumentStorageService`, `DocumentController`, `public/css/tailadmin-sdr.css`, `resources/views/partials/{document-preview-modal,document-preview-button,docx-renderer-script}.blade.php`, `resources/views/folders/show.blade.php`, `resources/views/documents/{search,show}.blade.php`, `tests/Feature/DocumentExplorerTest.php` y `SDR_PROYECTO_ESTADO_ACTUAL.md`.
    - Sexto commit (vista previa privada de presentaciones `.pptx` en cliente con JSZip local): `public/vendor/jszip/jszip.min.js`, `DocumentStorageService`, `DocumentController`, `public/css/tailadmin-sdr.css`, `resources/views/partials/{pptx-renderer-script,document-preview-modal,document-preview-button}.blade.php`, `resources/views/documents/show.blade.php`, `tests/Feature/DocumentExplorerTest.php` y `SDR_PROYECTO_ESTADO_ACTUAL.md`.
    - Séptimo commit (catálogo legible en español y codificación semántica en Auditoría): `AuditLog` (`ACTION_CATALOG` y presenters), `AuditLogController` (filtro agrupado + CSV con descripción legible y código técnico), `resources/views/admin/audit-logs/index.blade.php`, `tests/Feature/AuditTrashCommentsNotificationsTest.php` y `SDR_PROYECTO_ESTADO_ACTUAL.md`.
+   - Octavo commit (Dashboard ejecutivo Inicio vs Explorador limpio + cuota de hosting): `config/filesystems.php` (`hosting_quota_mb`), `.env.example`, `DashboardController`, `FolderController`, `routes/web.php`, `resources/views/partials/sidebar.blade.php`, `resources/views/dashboard/index.blade.php`, `resources/views/folders/index.blade.php`, `tests/Feature/{DocumentExplorerTest,ExampleTest}.php` y `SDR_PROYECTO_ESTADO_ACTUAL.md`.
    - Subir la rama `main` a `origin/main` (incluyendo la documentación de seguimiento).
 2. **Desplegar los últimos cambios en Staging (`https://pruebas.sdrservicios.cl`):**
    - En `~/sdr-v2-staging`, ejecutar `git pull origin main` seguido de `php artisan migrate --force && php artisan view:clear && php artisan config:clear && php artisan route:clear`.
