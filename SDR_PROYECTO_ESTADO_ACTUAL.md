@@ -1,6 +1,6 @@
 # SDR v2 — Estado Actual del Proyecto
 
-> **Documento vivo de seguimiento diario.** Última actualización: 2026-12-01 (commit base en `main`: `5793e64`, con cambios locales listos para commit de auth/documentación).
+> **Documento vivo de seguimiento diario.** Última actualización: 2026-12-02 (commit base en `main`: `5793e64`, con cambios locales hasta Commit 6).
 > Complementa las reglas arquitectónicas cerradas definidas en [CLAUDE.md](CLAUDE.md) y `.agent/rules/contexto_sdr.md`.
 
 ---
@@ -42,7 +42,7 @@
 ## 3. Implementación verificada en el repositorio
 
 ### Modelos (`app/Models/`)
-- `User`, `Folder`, `FolderPermission`, `Document`, `DocumentVersion`, `Comment`, `Notification`, `AuditLog`.
+- `User`, `Folder`, `FolderPermission`, `Document`, `DocumentVersion`, `Comment`, `Notification`, `AuditLog` (incluye catálogo centralizado `ACTION_CATALOG` y presenters `actionLabel()` / `actionBadgeClass()` / `labelFor()` / `groupFor()`).
 
 ### Migraciones y Seeders (`database/`)
 - **Migraciones:** tablas base (`users`, `cache`, `jobs`), `create_permission_tables`, `add_sdr_columns_to_users_table`, `add_soft_deletes_to_users_table`, `create_folders_table`, `create_folder_permissions_table`, `create_documents_table`, `create_document_versions_table`, `create_comments_table`, `create_notifications_table`, `create_audit_logs_table`.
@@ -54,19 +54,19 @@
   - `DocumentController`, `CommentController`, `NotificationController`, `ProfileController`, `SearchController`
   - `Admin\AdminUserController` (incluye baja segura `destroy` con `SoftDeletes`, salvaguardas `403` de cuenta maestra/sesión activa/último admin activo, limpieza de permisos/notificaciones/tokens/sesiones, liberación de email único y auditoría inmutable), `Admin\TrashController`, `Admin\AuditLogController`
 - **Middleware (`app/Http/Middleware/`):** `EnsureUserIsActive` (expulsa cuentas desactivadas o eliminadas con `SoftDeletes`)
-- **Servicios (`app/Services/`):** `FolderPermissionService`, `DocumentStorageService` (almacenamiento privado, clasificación de formatos previsualizables `pdf`/`img`/`txt`/`docx`, streaming `inline` UTF-8 con `nosniff`), `DocumentSearchService` (búsqueda híbrida FULLTEXT + `LIKE` parametrizado parcial e insensible a mayúsculas/minúsculas sobre `utf8mb4_unicode_ci` con escape de comodines `%`/`_` y filtrado estricto por carpetas autorizadas/DENY), `AuditLogger`
+- **Servicios (`app/Services/`):** `FolderPermissionService`, `DocumentStorageService` (almacenamiento privado, clasificación de formatos previsualizables `pdf`/`img`/`txt`/`docx`/`pptx`, streaming `inline` UTF-8 con `nosniff`), `DocumentSearchService` (búsqueda híbrida FULLTEXT + `LIKE` parametrizado parcial e insensible a mayúsculas/minúsculas sobre `utf8mb4_unicode_ci` con escape de comodines `%`/`_` y filtrado estricto por carpetas autorizadas/DENY), `AuditLogger`
 - **Políticas y Observer:** `FolderPolicy`, `DocumentPolicy`, `FolderObserver`
 - **Comandos Artisan (`app/Console/Commands/`):** `PurgeTrashedDocuments`, `CleanOrphanDocuments`, `ArchiveOldAuditLogs`
 
 ### Vistas Blade (`resources/views/`)
-- **Layouts y parciales:** `layouts/app.blade.php`, `layouts/guest.blade.php` (incluye Bootstrap 5.3, Lucide Icons y Alpine.js), `partials/sidebar.blade.php`, `partials/navbar.blade.php`, `partials/footer.blade.php`, `partials/user-status-tag.blade.php` (`(Usuario eliminado)` / `(Inactivo)`), `partials/document-preview-modal.blade.php`, `partials/document-preview-button.blade.php`, `partials/docx-renderer-script.blade.php` (visor privado multi-formato: `<iframe sandbox>` / `<img>`, `mammoth.browser.min.js` en cliente para `.docx` y estado de descarga directa para `.xlsx`/`.pptx`/`.zip`)
+- **Layouts y parciales:** `layouts/app.blade.php`, `layouts/guest.blade.php` (incluye Bootstrap 5.3, Lucide Icons y Alpine.js), `partials/sidebar.blade.php`, `partials/navbar.blade.php`, `partials/footer.blade.php`, `partials/user-status-tag.blade.php` (`(Usuario eliminado)` / `(Inactivo)`), `partials/document-preview-modal.blade.php`, `partials/document-preview-button.blade.php`, `partials/docx-renderer-script.blade.php`, `partials/pptx-renderer-script.blade.php` (visor privado multi-formato: `<iframe sandbox>` / `<img>`, `mammoth.browser.min.js` en cliente para `.docx`, `public/vendor/jszip/jszip.min.js` local en cliente para `.pptx` con tarjetas por diapositiva/imágenes Blob liberadas al cerrar, y descarga directa para `.ppt`/`.xlsx`/`.xls`/`.zip`)
 - **Autenticación:** `auth/login.blade.php` (con botón mostrar/ocultar contraseña en Alpine.js + Lucide `eye`/`eye-off`, manteniendo intacta la lógica de Fortify), `auth/forgot-password.blade.php`, `auth/reset-password.blade.php`
 - **Explorador documental SGI y documentos:**
   - `folders/index.blade.php`, `folders/show.blade.php`, `folders/permissions.blade.php`
   - `folders/partials/tree-panel.blade.php`, `folders/partials/tree-node.blade.php` (indicador de expansión con botón `24×24px`, ícono Lucide `chevron-right` `17px` `stroke-width: 2.25` en `#0049A4` con rotación suave `90deg` al expandir y espaciador alineado de `24×24px` para nodos hoja, estilos en `public/css/tailadmin-sdr.css`)
   - `documents/show.blade.php`, `documents/search.blade.php`
 - **Notificaciones y Perfil:** `notifications/index.blade.php`, `profile/edit.blade.php`
-- **Administración:** `admin/users/{index,create,edit}.blade.php`, `admin/trash/index.blade.php`, `admin/audit-logs/index.blade.php`
+- **Administración:** `admin/users/{index,create,edit}.blade.php`, `admin/trash/index.blade.php`, `admin/audit-logs/index.blade.php` (badges semánticos con etiquetas empresariales en español + tooltip técnico y filtro **Acción** agrupado por categoría)
 
 ### Pruebas automatizadas (`tests/`)
 - `tests/Feature/`: `AuthTest.php`, `AdminUsersTest.php`, `FolderPermissionTest.php`, `DocumentExplorerTest.php`, `AuditTrashCommentsNotificationsTest.php`, `ProfileTest.php`, `SecurityAuditTest.php`, `ExampleTest.php`
@@ -91,6 +91,8 @@
    - Tercer commit (mejora visual en árbol del explorador): `resources/views/folders/partials/tree-node.blade.php`, `resources/views/folders/partials/tree-panel.blade.php`, `public/css/tailadmin-sdr.css` y actualización en `SDR_PROYECTO_ESTADO_ACTUAL.md`.
    - Cuarto commit (baja segura de usuarios con `SoftDeletes` e historial intacto): migración `add_soft_deletes_to_users_table`, `User` + relaciones históricas `withTrashed()` (`Document`, `DocumentVersion`, `Comment`, `Folder`, `FolderPermission`, `AuditLog`), `AdminUserController@destroy`, `EnsureUserIsActive`, `FortifyServiceProvider`, `AuditLogController`, `routes/web.php`, `resources/views/admin/users/index.blade.php`, `resources/views/partials/user-status-tag.blade.php`, vistas históricas (`documents/{show,search}`, `folders/show`, `admin/{trash,audit-logs}/index`), `tests/Feature/AdminUsersTest.php` y `SDR_PROYECTO_ESTADO_ACTUAL.md`.
    - Quinto commit (vista previa privada multi-formato en Explorador, Búsqueda y Detalle): `DocumentStorageService`, `DocumentController`, `public/css/tailadmin-sdr.css`, `resources/views/partials/{document-preview-modal,document-preview-button,docx-renderer-script}.blade.php`, `resources/views/folders/show.blade.php`, `resources/views/documents/{search,show}.blade.php`, `tests/Feature/DocumentExplorerTest.php` y `SDR_PROYECTO_ESTADO_ACTUAL.md`.
+   - Sexto commit (vista previa privada de presentaciones `.pptx` en cliente con JSZip local): `public/vendor/jszip/jszip.min.js`, `DocumentStorageService`, `DocumentController`, `public/css/tailadmin-sdr.css`, `resources/views/partials/{pptx-renderer-script,document-preview-modal,document-preview-button}.blade.php`, `resources/views/documents/show.blade.php`, `tests/Feature/DocumentExplorerTest.php` y `SDR_PROYECTO_ESTADO_ACTUAL.md`.
+   - Séptimo commit (catálogo legible en español y codificación semántica en Auditoría): `AuditLog` (`ACTION_CATALOG` y presenters), `AuditLogController` (filtro agrupado + CSV con descripción legible y código técnico), `resources/views/admin/audit-logs/index.blade.php`, `tests/Feature/AuditTrashCommentsNotificationsTest.php` y `SDR_PROYECTO_ESTADO_ACTUAL.md`.
    - Subir la rama `main` a `origin/main` (incluyendo la documentación de seguimiento).
 2. **Desplegar los últimos cambios en Staging (`https://pruebas.sdrservicios.cl`):**
    - En `~/sdr-v2-staging`, ejecutar `git pull origin main` seguido de `php artisan migrate --force && php artisan view:clear && php artisan config:clear && php artisan route:clear`.

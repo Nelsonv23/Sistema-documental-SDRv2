@@ -32,6 +32,15 @@ class AuditLogController extends Controller
             ->orderBy('action')
             ->pluck('action');
 
+        $groupedActions = $availableActions
+            ->map(fn (string $code): array => [
+                'code' => $code,
+                'label' => AuditLog::labelFor($code),
+                'group' => AuditLog::groupFor($code),
+            ])
+            ->sortBy('label', SORT_NATURAL | SORT_FLAG_CASE)
+            ->groupBy('group');
+
         $actors = User::withTrashed()
             ->orderBy('name')
             ->get(['id', 'name', 'email', 'deleted_at']);
@@ -39,6 +48,7 @@ class AuditLogController extends Controller
         return view('admin.audit-logs.index', [
             'logs' => $logs,
             'availableActions' => $availableActions,
+            'groupedActions' => $groupedActions,
             'actors' => $actors,
             'filters' => $filters,
         ]);
@@ -76,6 +86,7 @@ class AuditLogController extends Controller
                 'Actor',
                 'Correo Actor',
                 'Acción',
+                'Código Técnico',
                 'Tipo Recurso',
                 'ID Recurso',
                 'Detalle / Contexto',
@@ -93,6 +104,7 @@ class AuditLogController extends Controller
                             $log->created_at?->format('Y-m-d H:i:s') ?? '',
                             $log->actor_name ?? 'Sistema',
                             $log->actor_email ?? '',
+                            $log->actionLabel(),
                             $log->action,
                             $log->target_type ? class_basename($log->target_type) : '',
                             $log->target_id ?? '',

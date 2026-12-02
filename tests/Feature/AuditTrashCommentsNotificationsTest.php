@@ -97,6 +97,7 @@ class AuditTrashCommentsNotificationsTest extends TestCase
             ->get(route('admin.audit-logs.index', ['action' => 'document.uploaded']))
             ->assertOk()
             ->assertSee('document.uploaded')
+            ->assertSee('Documento subido')
             ->assertSee('Contrato.pdf');
 
         // Inmutabilidad: update y delete lanzan LogicException.
@@ -115,6 +116,99 @@ class AuditTrashCommentsNotificationsTest extends TestCase
 
         $this->expectException(LogicException::class);
         $log->delete();
+    }
+
+    public function test_audit_logs_display_spanish_business_labels_grouped_filter_and_readable_csv_without_mutating_db(): void
+    {
+        $admin = $this->createUserWithRole('Administrador', [
+            'name' => 'Admin Auditor',
+            'email' => 'auditor@sdr.local',
+        ]);
+
+        $viewedLog = AuditLog::create([
+            'actor_id' => $admin->id,
+            'actor_name' => $admin->name,
+            'actor_email' => $admin->email,
+            'action' => 'document.viewed',
+            'target_type' => Document::class,
+            'target_id' => 501,
+            'target_label' => 'Manual Operativo.pdf',
+            'ip_address' => '127.0.0.1',
+            'created_at' => now()->subMinutes(10),
+        ]);
+
+        $failedLog = AuditLog::create([
+            'actor_id' => null,
+            'actor_name' => null,
+            'actor_email' => 'intruso@sdr.local',
+            'action' => 'login_failed',
+            'target_label' => 'intruso@sdr.local',
+            'ip_address' => '127.0.0.2',
+            'created_at' => now()->subMinutes(8),
+        ]);
+
+        $deletedUserLog = AuditLog::create([
+            'actor_id' => $admin->id,
+            'actor_name' => $admin->name,
+            'actor_email' => $admin->email,
+            'action' => 'user.deleted',
+            'target_type' => User::class,
+            'target_id' => 999,
+            'target_label' => 'Ex Colaborador',
+            'ip_address' => '127.0.0.1',
+            'created_at' => now()->subMinutes(5),
+        ]);
+
+        $customLog = AuditLog::create([
+            'actor_id' => $admin->id,
+            'actor_name' => $admin->name,
+            'actor_email' => $admin->email,
+            'action' => 'custom.system_check',
+            'target_label' => 'Sistema',
+            'ip_address' => '127.0.0.1',
+            'created_at' => now()->subMinute(),
+        ]);
+
+        // Vista general: muestra etiquetas empresariales en español, tooltips técnicos, colores semánticos y select agrupado.
+        $indexResponse = $this->actingAs($admin)
+            ->get(route('admin.audit-logs.index'))
+            ->assertOk();
+
+        $indexResponse->assertSee('<span class="ta-badge ta-badge-info" title="document.viewed">', false)
+            ->assertSee('Documento visualizado')
+            ->assertSee('<span class="ta-badge ta-badge-danger" title="login_failed">', false)
+            ->assertSee('Intento de acceso fallido')
+            ->assertSee('<span class="ta-badge ta-badge-danger" title="user.deleted">', false)
+            ->assertSee('Usuario eliminado')
+            ->assertSee('<span class="ta-badge ta-badge-neutral" title="custom.system_check">', false)
+            ->assertSee('Custom system check')
+            ->assertSee('<optgroup label="Documentos">', false)
+            ->assertSee('<option value="document.viewed"', false);
+
+        // Filtrado SQL exacto por código técnico manteniendo etiquetas legibles.
+        $this->actingAs($admin)
+            ->get(route('admin.audit-logs.index', ['action' => 'document.viewed']))
+            ->assertOk()
+            ->assertSee('Manual Operativo.pdf')
+            ->assertSee('Documento visualizado')
+            ->assertDontSee('Ex Colaborador');
+
+        // Exportación CSV incluye descripción legible en español y código técnico en columna aparte.
+        $csvResponse = $this->actingAs($admin)
+            ->get(route('audit-logs.export', ['action' => 'document.viewed']))
+            ->assertOk();
+
+        $csv = $csvResponse->streamedContent();
+        $this->assertStringContainsString('Acción;"Código Técnico"', $csv);
+        $this->assertStringContainsString('"Documento visualizado";document.viewed', $csv);
+        $this->assertStringContainsString('Manual Operativo.pdf', $csv);
+        $this->assertStringNotContainsString('user.deleted', $csv);
+
+        // Los registros originales en BD permanecen intactos e inmutables.
+        $this->assertSame('document.viewed', $viewedLog->fresh()->action);
+        $this->assertSame('login_failed', $failedLog->fresh()->action);
+        $this->assertSame('user.deleted', $deletedUserLog->fresh()->action);
+        $this->assertSame('custom.system_check', $customLog->fresh()->action);
     }
 
     public function test_trash_restoration_is_exclusive_to_administrator_and_notifies_creator(): void

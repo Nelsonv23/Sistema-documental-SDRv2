@@ -39,10 +39,14 @@
                     <label for="action" class="form-label">Acción</label>
                     <select id="action" name="action" class="form-select">
                         <option value="">Todas las acciones</option>
-                        @foreach ($availableActions as $actionOption)
-                            <option value="{{ $actionOption }}" @selected($filters['action'] === $actionOption)>
-                                {{ $actionOption }}
-                            </option>
+                        @foreach ($groupedActions as $groupName => $groupItems)
+                            <optgroup label="{{ $groupName }}">
+                                @foreach ($groupItems as $actionItem)
+                                    <option value="{{ $actionItem['code'] }}" @selected($filters['action'] === $actionItem['code'])>
+                                        {{ $actionItem['label'] }}
+                                    </option>
+                                @endforeach
+                            </optgroup>
                         @endforeach
                     </select>
                 </div>
@@ -128,7 +132,9 @@
                                     @endif
                                 </td>
                                 <td>
-                                    <span class="ta-badge ta-badge-info">{{ $log->action }}</span>
+                                    <span class="ta-badge {{ $log->actionBadgeClass() }}" title="{{ $log->action }}">
+                                        {{ $log->actionLabel() }}
+                                    </span>
                                 </td>
                                 <td>
                                     @if ($log->target_label)
