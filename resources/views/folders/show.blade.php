@@ -25,6 +25,19 @@
                 <li><span>{{ $crumb['folder']->name }}</span></li>
             @endif
         @endforeach
+        @if (isset($authorizedAreas) && $authorizedAreas->count() > 1)
+            <li class="ms-2 d-inline-flex align-items-center">
+                <select class="form-select form-select-sm sdr-area-switcher"
+                        aria-label="Cambiar rápidamente de área"
+                        onchange="if (this.value) { window.location.href = this.value; }">
+                    @foreach ($authorizedAreas as $areaOption)
+                        <option value="{{ route('folders.show', $areaOption) }}" @selected((int) ($currentAreaId ?? 0) === (int) $areaOption->id)>
+                            Área: {{ $areaOption->name }}
+                        </option>
+                    @endforeach
+                </select>
+            </li>
+        @endif
     @endif
 @endsection
 

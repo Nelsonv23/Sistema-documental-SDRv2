@@ -85,9 +85,15 @@
                 });
 
                 if (filterInput) {
+                    const normalizeText = (value) => String(value || '')
+                        .normalize('NFD')
+                        .replace(/[\u0300-\u036f]/g, '')
+                        .toLowerCase();
+
                     const filterNode = (item, query) => {
-                        const name = (item.dataset.folderName || '').toLowerCase();
-                        const selfMatches = name.includes(query);
+                        const name = normalizeText(item.dataset.folderName || '');
+                        const selfMatches = query !== '' && name.includes(query);
+                        const linkEl = item.querySelector(':scope > .sdr-tree-row .sdr-tree-link');
                         const childrenList = item.querySelector(':scope > [data-tree-children]');
                         const childItems = childrenList
                             ? Array.from(childrenList.querySelectorAll(':scope > [data-tree-item]'))
@@ -103,6 +109,10 @@
                         const visible = query === '' || selfMatches || anyChildMatches;
                         item.classList.toggle('d-none', !visible);
 
+                        if (linkEl) {
+                            linkEl.classList.toggle('is-filter-match', selfMatches);
+                        }
+
                         if (childrenList) {
                             if (query === '') {
                                 const initialExpanded = childrenList.dataset.initialExpanded === '1';
@@ -116,7 +126,7 @@
                     };
 
                     filterInput.addEventListener('input', () => {
-                        const query = filterInput.value.trim().toLowerCase();
+                        const query = normalizeText(filterInput.value.trim());
                         const topItems = Array.from(treeRoot.querySelectorAll(':scope > [data-tree-item]'));
                         let visibleCount = 0;
 

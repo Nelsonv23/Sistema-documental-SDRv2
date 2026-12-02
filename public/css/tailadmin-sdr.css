@@ -1806,3 +1806,97 @@ input[type="file"].form-control::file-selector-button {
   border: 1px solid var(--sdr-border-color);
   background-color: #ffffff;
 }
+
+/* ---------- Barra horizontal de Áreas SGI y resaltado de árbol ---------- */
+.sdr-area-tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.5rem;
+  overflow-x: auto;
+  padding-bottom: 0.4rem;
+  scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch;
+}
+
+.sdr-area-tabs::-webkit-scrollbar {
+  height: 6px;
+}
+
+.sdr-area-tabs::-webkit-scrollbar-thumb {
+  background-color: var(--sdr-border-color);
+  border-radius: 999px;
+}
+
+.sdr-area-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.42rem 0.85rem;
+  border-radius: 999px;
+  border: 1px solid var(--sdr-border-color);
+  background-color: var(--sdr-surface-bg);
+  color: var(--ta-text-body);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
+  text-decoration: none;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.sdr-area-pill:hover {
+  background-color: var(--ta-bg-hover);
+  border-color: var(--ta-brand-400);
+  color: var(--ta-text-primary);
+}
+
+.sdr-area-pill.is-active {
+  background-color: var(--ta-brand-500);
+  border-color: var(--ta-brand-500);
+  color: #ffffff;
+}
+
+.sdr-area-pill__count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 19px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  background-color: var(--sdr-surface-subtle);
+  color: var(--ta-text-muted);
+}
+
+.sdr-area-pill.is-active .sdr-area-pill__count {
+  background-color: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+.sdr-tree-link.is-filter-match {
+  background-color: #fef3c7;
+  color: #92400e;
+  font-weight: 600;
+}
+
+[data-theme="dark"] .sdr-tree-link.is-filter-match,
+[data-bs-theme="dark"] .sdr-tree-link.is-filter-match,
+.dark-mode .sdr-tree-link.is-filter-match {
+  background-color: rgba(245, 158, 11, 0.2);
+  color: #fcd34d;
+}
+
+.sdr-area-switcher {
+  height: 28px !important;
+  min-height: 28px !important;
+  padding: 0.15rem 1.75rem 0.15rem 0.55rem !important;
+  font-size: 0.78rem !important;
+  width: auto !important;
+  max-width: 230px;
+  background-color: var(--sdr-surface-bg);
+  border-color: var(--sdr-border-color);
+  color: var(--ta-text-primary);
+}

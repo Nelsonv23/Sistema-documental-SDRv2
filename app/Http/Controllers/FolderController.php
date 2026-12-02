@@ -29,21 +29,44 @@ class FolderController extends Controller
     {
         $user = $request->user();
         $accessibleIds = $this->permissions->accessibleFolderIds($user);
+        $areaSummary = $this->permissions->authorizedAreaSummary($user, $accessibleIds);
+        $allAccessibleFolders = $areaSummary['folders'];
+        $docCountsByFolder = $areaSummary['doc_counts_by_folder'];
+        $areasById = $areaSummary['areas']->keyBy('id');
 
-        $subfolders = $accessibleIds === []
-            ? collect()
-            : Folder::query()
-                ->whereIn('id', $accessibleIds)
-                ->where(function ($query) use ($accessibleIds): void {
-                    $query->whereNull('parent_id')
-                        ->orWhereNotIn('parent_id', $accessibleIds);
-                })
-                ->withCount([
-                    'documents as active_documents_count' => static fn ($query) => $query->whereNull('deleted_at'),
-                    'children as accessible_children_count' => static fn ($query) => $query->whereIn('id', $accessibleIds),
-                ])
-                ->orderBy('name')
-                ->get();
+        $accessibleIdLookup = array_flip($accessibleIds);
+        $subfolders = $allAccessibleFolders
+            ->filter(fn (Folder $folder): bool => $folder->parent_id === null || ! isset($accessibleIdLookup[(int) $folder->parent_id]))
+            ->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)
+            ->values()
+            ->map(function (Folder $topFolder) use ($areasById, $allAccessibleFolders, $docCountsByFolder): Folder {
+                $fid = (int) $topFolder->id;
+                if ($topFolder->parent_id === null && $areasById->has($fid)) {
+                    $area = $areasById->get($fid);
+                    $topFolder->setAttribute('accessible_descendants_count', (int) $area->getAttribute('accessible_descendants_count'));
+                    $topFolder->setAttribute('cumulative_documents_count', (int) $area->getAttribute('cumulative_documents_count'));
+
+                    return $topFolder;
+                }
+
+                $branchPath = (string) $topFolder->path;
+                $descendants = 0;
+                $cumulativeDocs = 0;
+
+                foreach ($allAccessibleFolders as $candidate) {
+                    if ($branchPath !== '' && str_starts_with((string) $candidate->path, $branchPath)) {
+                        if ((int) $candidate->id !== $fid) {
+                            $descendants++;
+                        }
+                        $cumulativeDocs += $docCountsByFolder[(int) $candidate->id] ?? 0;
+                    }
+                }
+
+                $topFolder->setAttribute('accessible_descendants_count', $descendants);
+                $topFolder->setAttribute('cumulative_documents_count', $cumulativeDocs);
+
+                return $topFolder;
+            });
 
         $folderTree = $this->buildAccessibleTree($accessibleIds);
 
@@ -75,6 +98,8 @@ class FolderController extends Controller
 
         $folderTree = $this->buildAccessibleTree($accessibleIds);
         $expandedFolderIds = $this->extractAncestorIds($folder);
+        $areaSummary = $this->permissions->authorizedAreaSummary($user, $accessibleIds);
+        $currentAreaId = $this->permissions->resolveRootAreaId($folder);
 
         $documents = $folder->documents()
             ->active()
@@ -112,6 +137,8 @@ class FolderController extends Controller
             'currentFolder' => $folder,
             'folderTree' => $folderTree,
             'expandedFolderIds' => $expandedFolderIds,
+            'authorizedAreas' => $areaSummary['areas'],
+            'currentAreaId' => $currentAreaId,
             'breadcrumbs' => $breadcrumbs,
             'subfolders' => $subfolders,
             'documents' => $documents,

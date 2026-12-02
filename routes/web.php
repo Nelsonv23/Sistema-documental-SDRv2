@@ -29,7 +29,8 @@ Route::middleware(['auth', EnsureUserIsActive::class])->group(function () {
     Route::post('/folders/{folder}/permissions', [FolderController::class, 'storePermission'])->name('folders.permissions.store');
     Route::delete('/folders/{folder}/permissions/{permission}', [FolderController::class, 'destroyPermission'])->name('folders.permissions.destroy');
 
-    // Documentos: detalle, duplicados, subida unitaria, vista previa, descarga, papelera y comentarios
+    // Documentos: búsqueda alternativa, detalle, duplicados, subida unitaria, vista previa, descarga, papelera y comentarios
+    Route::get('/documents/search', [SearchController::class, 'index']);
     Route::post('/folders/{folder}/documents/check-duplicate', [DocumentController::class, 'checkDuplicate'])
         ->name('documents.check-duplicate');
     Route::post('/folders/{folder}/documents', [DocumentController::class, 'store'])

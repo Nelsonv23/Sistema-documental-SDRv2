@@ -12,12 +12,64 @@
 @section('page-subtitle', 'Búsqueda híbrida por nombre, código, carpeta, extensión, autor y fecha dentro de tus carpetas autorizadas.')
 
 @section('content')
+    @if ($areas->isNotEmpty())
+        @php
+            $preservedQuery = array_filter([
+                'q' => $filters['q'] !== '' ? $filters['q'] : null,
+                'extension' => $filters['extension'] !== '' ? $filters['extension'] : null,
+                'created_by' => $filters['created_by'] ?: null,
+                'date_from' => $filters['date_from'] ?: null,
+                'date_to' => $filters['date_to'] ?: null,
+                'include_subfolders' => $filters['include_subfolders'] ? null : '0',
+            ], static fn ($value): bool => $value !== null);
+        @endphp
+        <div class="ta-card mb-3">
+            <div class="ta-card-body py-2 px-3">
+                <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                    <span class="small fw-semibold" style="color: var(--ta-text-muted);">Áreas SGI autorizadas</span>
+                    @if ($selectedArea)
+                        <span class="small" style="color: var(--ta-text-muted);">
+                            Mostrando rama de <strong style="color: var(--ta-text-primary);">{{ $selectedArea->name }}</strong>
+                        </span>
+                    @endif
+                </div>
+                <div class="sdr-area-tabs flex-nowrap overflow-x-auto" role="tablist" aria-label="Filtrar por Área SGI">
+                    <a href="{{ route('documents.search', $preservedQuery) }}"
+                       class="sdr-area-pill {{ empty($filters['area']) ? 'is-active' : '' }}"
+                       role="tab"
+                       aria-selected="{{ empty($filters['area']) ? 'true' : 'false' }}">
+                        <span>Todas</span>
+                        <span class="sdr-area-pill__count">{{ $totalAuthorizedDocumentsCount }}</span>
+                    </a>
+                    @foreach ($areas as $areaOption)
+                        @php
+                            $isAreaActive = (int) ($filters['area'] ?? 0) === (int) $areaOption->id;
+                            $areaCount = (int) ($areaOption->cumulative_documents_count ?? 0);
+                        @endphp
+                        <a href="{{ route('documents.search', array_merge($preservedQuery, ['area' => $areaOption->id])) }}"
+                           class="sdr-area-pill {{ $isAreaActive ? 'is-active' : '' }}"
+                           role="tab"
+                           aria-selected="{{ $isAreaActive ? 'true' : 'false' }}"
+                           title="{{ $areaOption->name }} ({{ $areaCount }} documentos)">
+                            <span>{{ $areaOption->name }}</span>
+                            <span class="sdr-area-pill__count">{{ $areaCount }}</span>
+                        </a>
+                    @endforeach
+                </div>
+            </div>
+        </div>
+    @endif
+
     <div class="ta-card mb-4">
         <div class="ta-card-header">
             <h2 class="ta-card-title">Filtros de búsqueda</h2>
         </div>
         <div class="ta-card-body">
             <form method="GET" action="{{ route('documents.search') }}" class="row g-3 align-items-end">
+                @if (! empty($filters['area']))
+                    <input type="hidden" name="area" value="{{ $filters['area'] }}">
+                @endif
+
                 <div class="col-md-4">
                     <label for="q" class="form-label">Nombre o código</label>
                     <input id="q"
@@ -31,10 +83,10 @@
                 <div class="col-md-3">
                     <label for="folder_id" class="form-label">Carpeta</label>
                     <select id="folder_id" name="folder_id" class="form-select">
-                        <option value="">Todas las autorizadas</option>
+                        <option value="">{{ $selectedArea ? 'Todas en '.$selectedArea->name : 'Todas las autorizadas' }}</option>
                         @foreach ($folders as $folderOption)
                             <option value="{{ $folderOption->id }}" @selected((string) $filters['folder_id'] === (string) $folderOption->id)>
-                                {{ $folderOption->name }}
+                                {{ $hierarchyLabels[$folderOption->id] ?? $folderOption->name }}
                             </option>
                         @endforeach
                     </select>
@@ -142,7 +194,13 @@
                                 </td>
                                 <td>
                                     @if ($doc->folder)
-                                        <a href="{{ route('folders.show', $doc->folder) }}">{{ $doc->folder->name }}</a>
+                                        @php $docRootAreaName = $rootAreaNames[$doc->folder->id] ?? null; @endphp
+                                        <div class="d-flex flex-wrap align-items-center gap-1">
+                                            @if ($docRootAreaName)
+                                                <span class="ta-badge ta-badge-brand">{{ $docRootAreaName }}</span>
+                                            @endif
+                                            <a href="{{ route('folders.show', $doc->folder) }}">{{ $doc->folder->name }}</a>
+                                        </div>
                                     @endif
                                 </td>
                                 <td style="color: var(--ta-text-muted);">{{ $doc->creator?->name ?? 'Sistema' }}@include('partials.user-status-tag', ['targetUser' => $doc->creator])</td>

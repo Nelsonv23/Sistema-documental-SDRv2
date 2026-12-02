@@ -564,21 +564,22 @@ class DocumentExplorerTest extends TestCase
         ])->assertCreated();
         $this->actingAs($admin)->delete(route('documents.destroy', $trashed->json('id')))->assertRedirect();
 
-        // En index (raíz): Admin ve el árbol, el filtro, ubicación Raíz y 2 subcarpetas en SGI.
+        // En index (raíz): Admin ve el árbol, el filtro y conteos acumulados de la rama SGI (3 subcarpetas, 1 archivo activo).
         $this->actingAs($admin)
             ->get(route('folders.index'))
             ->assertOk()
             ->assertSee('Estructura de carpetas')
             ->assertSee('Filtrar carpeta...')
             ->assertSee('Ubicación:</span> Raíz', false)
-            ->assertSee('2 subcarpetas')
-            ->assertSee('0 archivos');
+            ->assertSee('3 subcarpetas')
+            ->assertSee('1 archivo');
 
-        // Colaborador en index ve solo 1 subcarpeta accesible bajo SGI (excluye Auditoria Interna con DENY).
+        // Colaborador en index ve conteo acumulado excluyendo Auditoria Interna (DENY): 2 subcarpetas, 1 archivo.
         $this->actingAs($colaborador)
             ->get(route('folders.index'))
             ->assertOk()
-            ->assertSee('1 subcarpeta')
+            ->assertSee('2 subcarpetas')
+            ->assertSee('1 archivo')
             ->assertDontSee('Auditoria Interna');
 
         // Al abrir Calidad como Colaborador:
@@ -817,5 +818,107 @@ class DocumentExplorerTest extends TestCase
             ->assertSee('Vista previa del documento')
             ->assertSee('Este formato requiere descarga directa')
             ->assertSee('Descargar archivo');
+    }
+
+    public function test_sgi_areas_cumulative_counts_cascade_search_deny_isolation_and_quick_switcher(): void
+    {
+        Storage::fake('local');
+
+        $admin = $this->createUserWithRole('Administrador');
+        $colaborador = $this->createUserWithRole('Colaborador');
+
+        $seguridad = Folder::create(['name' => 'Seguridad', 'created_by' => $admin->id]);
+        $reglamentos = Folder::create(['name' => 'Reglamentos', 'parent_id' => $seguridad->id, 'created_by' => $admin->id]);
+        $leyFolder = Folder::create(['name' => 'Ley 16.744', 'parent_id' => $reglamentos->id, 'created_by' => $admin->id]);
+        $suspelFolder = Folder::create(['name' => 'SUSPEL', 'parent_id' => $reglamentos->id, 'created_by' => $admin->id]);
+        $deniedSub = Folder::create(['name' => 'Incidencias Privadas', 'parent_id' => $seguridad->id, 'created_by' => $admin->id]);
+
+        $operaciones = Folder::create(['name' => 'Operaciones', 'created_by' => $admin->id]);
+        $contratosOps = Folder::create(['name' => 'Contratos Operativos', 'parent_id' => $operaciones->id, 'created_by' => $admin->id]);
+
+        $direccion = Folder::create(['name' => 'Dirección Confidencial', 'created_by' => $admin->id]);
+        $actasDir = Folder::create(['name' => 'Actas', 'parent_id' => $direccion->id, 'created_by' => $admin->id]);
+
+        $this->permissions->grantAccess($seguridad, 'Colaborador', $admin);
+        $this->permissions->grantAccess($operaciones, 'Colaborador', $admin);
+        $this->permissions->denyAccess($deniedSub, $colaborador, $admin);
+        $this->permissions->denyAccess($direccion, $colaborador, $admin);
+
+        $this->actingAs($admin)->postJson(route('documents.store', $leyFolder), [
+            'file' => UploadedFile::fake()->create('Archivo_Ley.pdf', 10, 'application/pdf'),
+        ])->assertCreated();
+        $this->actingAs($admin)->postJson(route('documents.store', $suspelFolder), [
+            'file' => UploadedFile::fake()->create('Hoja_SUSPEL.pdf', 10, 'application/pdf'),
+        ])->assertCreated();
+        $this->actingAs($admin)->postJson(route('documents.store', $deniedSub), [
+            'file' => UploadedFile::fake()->create('Reporte_Privado.pdf', 10, 'application/pdf'),
+        ])->assertCreated();
+        $this->actingAs($admin)->postJson(route('documents.store', $contratosOps), [
+            'file' => UploadedFile::fake()->create('Contrato_Ops.pdf', 10, 'application/pdf'),
+        ])->assertCreated();
+        $this->actingAs($admin)->postJson(route('documents.store', $actasDir), [
+            'file' => UploadedFile::fake()->create('Acta_Dir.pdf', 10, 'application/pdf'),
+        ])->assertCreated();
+
+        // 1. Explorador raíz: sin barra de pestañas, muestra conteos acumulados multinivel excluyendo DENY.
+        $indexRes = $this->actingAs($colaborador)->get(route('folders.index'))->assertOk();
+        $indexRes->assertDontSee('sdr-area-tabs', false)
+            ->assertSee('Seguridad')
+            ->assertSee('3 subcarpetas')
+            ->assertSee('2 archivos')
+            ->assertSee('Operaciones')
+            ->assertSee('1 subcarpeta')
+            ->assertSee('1 archivo')
+            ->assertDontSee('Dirección Confidencial')
+            ->assertDontSee('Incidencias Privadas');
+
+        // 2. Buscador (/documents/search?area=...): barra scrollable horizontal, cascada de subcarpetas y badge de Área.
+        $areaSearch = $this->actingAs($colaborador)
+            ->get('/documents/search?area='.$seguridad->id)
+            ->assertOk();
+
+        $areaSearch->assertSee('sdr-area-tabs flex-nowrap overflow-x-auto', false)
+            ->assertSee('Todas')
+            ->assertSee('Archivo_Ley.pdf')
+            ->assertSee('Hoja_SUSPEL.pdf')
+            ->assertSee('Seguridad / Reglamentos / SUSPEL')
+            ->assertDontSee('Contrato_Ops.pdf')
+            ->assertDontSee('Contratos Operativos')
+            ->assertDontSee('Reporte_Privado.pdf')
+            ->assertDontSee('Dirección Confidencial')
+            ->assertDontSee('Acta_Dir.pdf');
+
+        // 3. folder_id contradictorio de otra área se limpia automáticamente cuando se selecciona un área válida.
+        $contradictory = $this->actingAs($colaborador)
+            ->get(route('documents.search', [
+                'area' => $seguridad->id,
+                'folder_id' => $contratosOps->id,
+            ]))
+            ->assertOk();
+
+        $contradictory->assertViewHas('filters', fn (array $f): bool => $f['area'] === $seguridad->id && $f['folder_id'] === null)
+            ->assertSee('Archivo_Ley.pdf')
+            ->assertDontSee('Contrato_Ops.pdf');
+
+        // 4. Área denegada por DENY o carpeta no-raíz en parámetro area no filtran datos.
+        $this->actingAs($colaborador)
+            ->get(route('documents.search', ['area' => $direccion->id]))
+            ->assertOk()
+            ->assertDontSee('Acta_Dir.pdf')
+            ->assertDontSee('Archivo_Ley.pdf');
+
+        $this->actingAs($colaborador)
+            ->get(route('documents.search', ['area' => $reglamentos->id]))
+            ->assertOk()
+            ->assertDontSee('Archivo_Ley.pdf');
+
+        // 5. Selector rápido de área en breadcrumb de folders.show al navegar en subcarpeta profunda.
+        $this->actingAs($colaborador)
+            ->get(route('folders.show', $leyFolder))
+            ->assertOk()
+            ->assertSee('sdr-area-switcher', false)
+            ->assertSee('Área: Seguridad')
+            ->assertSee('Área: Operaciones')
+            ->assertDontSee('Área: Dirección Confidencial');
     }
 }

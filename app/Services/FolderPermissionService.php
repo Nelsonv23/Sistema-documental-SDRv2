@@ -2,10 +2,12 @@
 
 namespace App\Services;
 
+use App\Models\Document;
 use App\Models\Folder;
 use App\Models\FolderPermission;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 use Spatie\Permission\Models\Role;
 
 class FolderPermissionService
@@ -120,6 +122,147 @@ class FolderPermissionService
             ->where('subject_type', $subjectType)
             ->where('subject_id', $subjectId)
             ->delete();
+    }
+
+    /**
+     * Calcula en memoria las Áreas raíz autorizadas (parent_id IS NULL) con conteo acumulado
+     * de subcarpetas autorizadas y documentos activos en toda su rama descendiente (sin N+1).
+     *
+     * @param  array<int, int>|null  $accessibleIds
+     * @return array{
+     *     areas: Collection<int, Folder>,
+     *     total_documents: int,
+     *     folders: Collection<int, Folder>,
+     *     doc_counts_by_folder: array<int, int>,
+     *     hierarchy_labels: array<int, string>,
+     *     root_area_names: array<int, string>
+     * }
+     */
+    public function authorizedAreaSummary(User $user, ?array $accessibleIds = null): array
+    {
+        $accessibleIds = $accessibleIds ?? $this->accessibleFolderIds($user);
+
+        if ($accessibleIds === []) {
+            return [
+                'areas' => collect(),
+                'total_documents' => 0,
+                'folders' => collect(),
+                'doc_counts_by_folder' => [],
+                'hierarchy_labels' => [],
+                'root_area_names' => [],
+            ];
+        }
+
+        $folders = Folder::query()
+            ->whereIn('id', $accessibleIds)
+            ->orderBy('path')
+            ->get(['id', 'parent_id', 'name', 'path', 'updated_at']);
+
+        $docCountsByFolder = Document::query()
+            ->active()
+            ->whereIn('folder_id', $accessibleIds)
+            ->selectRaw('folder_id, COUNT(*) as aggregate')
+            ->groupBy('folder_id')
+            ->pluck('aggregate', 'folder_id');
+
+        $namesById = [];
+        $areasById = [];
+
+        foreach ($folders as $folder) {
+            $fid = (int) $folder->id;
+            $namesById[$fid] = $folder->name;
+
+            if ($folder->parent_id === null) {
+                $areasById[$fid] = $folder;
+            }
+        }
+
+        // Resolver nombres de ancestros no accesibles si existen subcarpetas sueltas sin raíz visible.
+        $missingAncestorIds = [];
+        foreach ($folders as $folder) {
+            foreach ($this->extractAncestorIds($folder) as $aid) {
+                if (! isset($namesById[$aid])) {
+                    $missingAncestorIds[$aid] = true;
+                }
+            }
+        }
+        if ($missingAncestorIds !== []) {
+            $extraNames = Folder::query()
+                ->whereIn('id', array_keys($missingAncestorIds))
+                ->pluck('name', 'id');
+            foreach ($extraNames as $id => $name) {
+                $namesById[(int) $id] = $name;
+            }
+        }
+
+        $subtreeIdsByArea = [];
+        $descendantsCountByArea = [];
+        $docsCountByArea = [];
+        $totalDocuments = 0;
+
+        foreach (array_keys($areasById) as $areaId) {
+            $subtreeIdsByArea[$areaId] = [];
+            $descendantsCountByArea[$areaId] = 0;
+            $docsCountByArea[$areaId] = 0;
+        }
+
+        $hierarchyLabels = [];
+        $rootAreaNames = [];
+
+        foreach ($folders as $folder) {
+            $fid = (int) $folder->id;
+            $ancestorIds = $this->extractAncestorIds($folder);
+            $rootId = (int) ($ancestorIds[0] ?? $fid);
+            $folderDocs = (int) ($docCountsByFolder[$fid] ?? 0);
+            $totalDocuments += $folderDocs;
+
+            $hierarchyLabels[$fid] = implode(' / ', array_map(
+                fn (int $aid): string => $namesById[$aid] ?? ('#'.$aid),
+                $ancestorIds
+            ));
+            $rootAreaNames[$fid] = $namesById[$rootId] ?? $folder->name;
+
+            if (isset($areasById[$rootId])) {
+                $subtreeIdsByArea[$rootId][] = $fid;
+                if ($fid !== $rootId) {
+                    $descendantsCountByArea[$rootId]++;
+                }
+                $docsCountByArea[$rootId] += $folderDocs;
+            }
+        }
+
+        $areas = collect($areasById)
+            ->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)
+            ->values()
+            ->map(function (Folder $area) use ($subtreeIdsByArea, $descendantsCountByArea, $docsCountByArea): Folder {
+                $aid = (int) $area->id;
+                $area->setAttribute('accessible_subtree_ids', $subtreeIdsByArea[$aid] ?? [$aid]);
+                $area->setAttribute('accessible_descendants_count', $descendantsCountByArea[$aid] ?? 0);
+                $area->setAttribute('cumulative_documents_count', $docsCountByArea[$aid] ?? 0);
+
+                return $area;
+            });
+
+        $docCountsMap = [];
+        foreach ($docCountsByFolder as $fid => $count) {
+            $docCountsMap[(int) $fid] = (int) $count;
+        }
+
+        return [
+            'areas' => $areas,
+            'total_documents' => $totalDocuments,
+            'folders' => $folders,
+            'doc_counts_by_folder' => $docCountsMap,
+            'hierarchy_labels' => $hierarchyLabels,
+            'root_area_names' => $rootAreaNames,
+        ];
+    }
+
+    public function resolveRootAreaId(Folder $folder): int
+    {
+        $ancestorIds = $this->extractAncestorIds($folder);
+
+        return (int) ($ancestorIds[0] ?? $folder->id);
     }
 
     private function setAccess(Folder $folder, User|Role|string $subject, string $access, ?User $actor = null): FolderPermission

@@ -65,8 +65,8 @@
                             <tbody>
                                 @foreach ($subfolders as $subfolder)
                                     @php
-                                        $childFoldersCount = (int) ($subfolder->accessible_children_count ?? 0);
-                                        $childDocsCount = (int) ($subfolder->active_documents_count ?? 0);
+                                        $childFoldersCount = (int) ($subfolder->accessible_descendants_count ?? 0);
+                                        $childDocsCount = (int) ($subfolder->cumulative_documents_count ?? 0);
                                     @endphp
                                     <tr>
                                         <td>

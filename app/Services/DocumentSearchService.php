@@ -17,6 +17,7 @@ class DocumentSearchService
     /**
      * @param  array{
      *     q?: string|null,
+     *     area?: int|string|null,
      *     folder_id?: int|string|null,
      *     include_subfolders?: bool,
      *     extension?: string|null,
@@ -35,10 +36,31 @@ class DocumentSearchService
 
         $folderIds = $accessibleIds;
 
+        if (! empty($filters['area'])) {
+            $areaId = (int) $filters['area'];
+            $areaFolder = Folder::query()->whereNull('parent_id')->find($areaId);
+
+            if (! $areaFolder || ! in_array($areaId, $accessibleIds, true)) {
+                return Document::query()->whereRaw('1 = 0')->paginate($perPage);
+            }
+
+            $areaSubtreeIds = Folder::query()
+                ->where('path', 'like', $this->escapeLike($areaFolder->path).'%')
+                ->pluck('id')
+                ->map(fn ($id): int => (int) $id)
+                ->all();
+
+            $folderIds = array_values(array_intersect($accessibleIds, $areaSubtreeIds));
+
+            if ($folderIds === []) {
+                return Document::query()->whereRaw('1 = 0')->paginate($perPage);
+            }
+        }
+
         if (! empty($filters['folder_id'])) {
             $targetFolderId = (int) $filters['folder_id'];
 
-            if (! in_array($targetFolderId, $accessibleIds, true)) {
+            if (! in_array($targetFolderId, $folderIds, true)) {
                 return Document::query()->whereRaw('1 = 0')->paginate($perPage);
             }
 
@@ -58,7 +80,7 @@ class DocumentSearchService
                     ->map(fn ($id): int => (int) $id)
                     ->all();
 
-                $folderIds = array_values(array_intersect($accessibleIds, $subtreeIds));
+                $folderIds = array_values(array_intersect($folderIds, $subtreeIds));
 
                 if ($folderIds === []) {
                     return Document::query()->whereRaw('1 = 0')->paginate($perPage);
