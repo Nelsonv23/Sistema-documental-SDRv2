@@ -1,9 +1,11 @@
 @php
     $previewType = $storage->previewType($doc->extension);
     $canOpenTab = $storage->isPreviewable($doc->extension);
-    $previewUrl = $storage->isDocx($doc->extension)
-        ? route('documents.preview', ['document' => $doc, 'viewer' => 'mammoth'])
-        : route('documents.preview', $doc);
+    $previewUrl = match (true) {
+        $storage->isDocx($doc->extension) => route('documents.preview', ['document' => $doc, 'viewer' => 'mammoth']),
+        $storage->isPptx($doc->extension) => route('documents.preview', ['document' => $doc, 'viewer' => 'pptx']),
+        default => route('documents.preview', $doc),
+    };
 @endphp
 
 @if ($storage->isModalPreviewable($doc->extension))

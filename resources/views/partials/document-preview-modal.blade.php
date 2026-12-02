@@ -1,4 +1,5 @@
 @include('partials.docx-renderer-script')
+@include('partials.pptx-renderer-script')
 
 <div class="modal fade" id="sdrPreviewModal" tabindex="-1" aria-labelledby="sdrPreviewModalTitle" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
@@ -53,6 +54,12 @@
                     <div id="sdrPreviewDocxContainer"
                          class="rounded-3 p-3 p-md-4"
                          style="background-color: var(--sdr-surface-bg); border: 1px solid var(--sdr-border-color); min-height: 260px; max-height: 70vh; overflow-y: auto;"></div>
+                </div>
+
+                {{-- Visor PPTX cliente (JSZip) --}}
+                <div id="sdrPreviewPptxWrap" class="d-none">
+                    <div id="sdrPreviewPptxContainer"
+                         style="max-height: 72vh; overflow-y: auto;"></div>
                 </div>
 
                 {{-- Estado sin renderizado en navegador / Fallback --}}
@@ -127,6 +134,8 @@
                 const textFrame = document.getElementById('sdrPreviewTextFrame');
                 const docxWrap = document.getElementById('sdrPreviewDocxWrap');
                 const docxContainer = document.getElementById('sdrPreviewDocxContainer');
+                const pptxWrap = document.getElementById('sdrPreviewPptxWrap');
+                const pptxContainer = document.getElementById('sdrPreviewPptxContainer');
                 const unsupportedWrap = document.getElementById('sdrPreviewUnsupportedWrap');
                 const unsupportedMessage = document.getElementById('sdrPreviewUnsupportedMessage');
                 const unsupportedExt = document.getElementById('sdrPreviewUnsupportedExt');
@@ -139,6 +148,7 @@
                 const downloadBtn = document.getElementById('sdrPreviewDownloadBtn');
 
                 let activeAbortController = null;
+                let activePptxCleanup = null;
 
                 function hideAllViews() {
                     if (activeAbortController) {
@@ -146,7 +156,12 @@
                         activeAbortController = null;
                     }
 
-                    [imageWrap, pdfWrap, textWrap, docxWrap, unsupportedWrap].forEach((el) => {
+                    if (typeof activePptxCleanup === 'function') {
+                        activePptxCleanup();
+                        activePptxCleanup = null;
+                    }
+
+                    [imageWrap, pdfWrap, textWrap, docxWrap, pptxWrap, unsupportedWrap].forEach((el) => {
                         if (el) el.classList.add('d-none');
                     });
 
@@ -154,6 +169,7 @@
                     if (pdfFrame) pdfFrame.src = 'about:blank';
                     if (textFrame) textFrame.src = 'about:blank';
                     if (docxContainer) docxContainer.innerHTML = '';
+                    if (pptxContainer) pptxContainer.innerHTML = '';
                 }
 
                 function showUnsupportedState(message) {
@@ -230,6 +246,20 @@
                             onFallback: () => {
                                 showUnsupportedState('No se pudo renderizar este archivo DOCX en el navegador. Descárgalo para abrirlo en tu equipo.');
                             },
+                        });
+                    } else if (previewType === 'pptx' && previewUrl && typeof window.sdrRenderPptxPreview === 'function') {
+                        pptxWrap.classList.remove('d-none');
+                        activeAbortController = new AbortController();
+                        window.sdrRenderPptxPreview({
+                            url: previewUrl,
+                            container: pptxContainer,
+                            downloadUrl,
+                            signal: activeAbortController.signal,
+                            onFallback: () => {
+                                showUnsupportedState('No fue posible previsualizar esta presentación (archivo dañado o protegido con contraseña). Descárgala para abrirla en tu equipo.');
+                            },
+                        }).then((cleanupFn) => {
+                            activePptxCleanup = cleanupFn;
                         });
                     } else {
                         showUnsupportedState('Este formato requiere descarga directa para su visualización en tu equipo.');

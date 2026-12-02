@@ -47,6 +47,7 @@ class DocumentStorageService
 
     public const CLIENT_PREVIEW_EXTENSIONS = [
         'docx',
+        'pptx',
     ];
 
     public function isPreviewable(?string $extension): bool
@@ -61,12 +62,22 @@ class DocumentStorageService
 
     public function isDocx(?string $extension): bool
     {
+        return $extension !== null && strtolower($extension) === 'docx';
+    }
+
+    public function isPptx(?string $extension): bool
+    {
+        return $extension !== null && strtolower($extension) === 'pptx';
+    }
+
+    public function isClientPreviewable(?string $extension): bool
+    {
         return $extension !== null && in_array(strtolower($extension), self::CLIENT_PREVIEW_EXTENSIONS, true);
     }
 
     public function isModalPreviewable(?string $extension): bool
     {
-        return $this->isPreviewable($extension) || $this->isDocx($extension);
+        return $this->isPreviewable($extension) || $this->isClientPreviewable($extension);
     }
 
     public function previewType(?string $extension): string
@@ -87,6 +98,10 @@ class DocumentStorageService
 
         if ($this->isDocx($ext)) {
             return 'docx';
+        }
+
+        if ($this->isPptx($ext)) {
+            return 'pptx';
         }
 
         return 'unsupported';
@@ -250,7 +265,7 @@ class DocumentStorageService
             abort(404, 'El archivo físico no se encuentra disponible.');
         }
 
-        if ($inline && $this->isPreviewable($document->extension)) {
+        if ($inline && ($this->isPreviewable($document->extension) || $this->isPptx($document->extension))) {
             $mimeType = $version->mime_type ?: 'application/octet-stream';
             if (strtolower((string) $document->extension) === 'txt' && ! str_contains(strtolower($mimeType), 'charset=')) {
                 $mimeType = 'text/plain; charset=UTF-8';

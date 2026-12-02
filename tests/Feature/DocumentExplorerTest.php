@@ -519,9 +519,29 @@ class DocumentExplorerTest extends TestCase
             ])->assertCreated()->json('id')
         );
 
+        $pptxDoc = Document::findOrFail(
+            $this->actingAs($admin)->postJson(route('documents.store', $root), [
+                'file' => UploadedFile::fake()->create(
+                    'Presentacion.pptx',
+                    20,
+                    'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+                ),
+            ])->assertCreated()->json('id')
+        );
+
         $deniedTxt = Document::findOrFail(
             $this->actingAs($admin)->postJson(route('documents.store', $deniedSub), [
                 'file' => UploadedFile::fake()->createWithContent('Secreto.txt', 'Solo admin'),
+            ])->assertCreated()->json('id')
+        );
+
+        $deniedPptx = Document::findOrFail(
+            $this->actingAs($admin)->postJson(route('documents.store', $deniedSub), [
+                'file' => UploadedFile::fake()->create(
+                    'Confidencial.pptx',
+                    20,
+                    'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+                ),
             ])->assertCreated()->json('id')
         );
 
@@ -543,7 +563,14 @@ class DocumentExplorerTest extends TestCase
             ->get(route('documents.preview', ['document' => $docxDoc, 'viewer' => 'mammoth']))
             ->assertOk();
 
-        foreach ([$pdfDoc->id, $txtDoc->id, $imgDoc->id, $docxDoc->id] as $viewedId) {
+        // Stream autenticado inline para visor cliente JSZip en PPTX registra document.viewed.
+        $pptxRes = $this->actingAs($colaborador)
+            ->get(route('documents.preview', $pptxDoc))
+            ->assertOk();
+        $this->assertStringContainsString('inline', (string) $pptxRes->headers->get('Content-Disposition'));
+        $this->assertSame('nosniff', $pptxRes->headers->get('X-Content-Type-Options'));
+
+        foreach ([$pdfDoc->id, $txtDoc->id, $imgDoc->id, $docxDoc->id, $pptxDoc->id] as $viewedId) {
             $this->assertDatabaseHas('audit_logs', [
                 'action' => 'document.viewed',
                 'actor_id' => $colaborador->id,
@@ -555,8 +582,11 @@ class DocumentExplorerTest extends TestCase
         $this->actingAs($colaborador)
             ->get(route('documents.preview', $deniedTxt))
             ->assertForbidden();
+        $this->actingAs($colaborador)
+            ->get(route('documents.preview', $deniedPptx))
+            ->assertForbidden();
 
-        $this->assertSame(0, AuditLog::where('action', 'document.viewed')->where('target_id', $deniedTxt->id)->count());
+        $this->assertSame(0, AuditLog::where('action', 'document.viewed')->whereIn('target_id', [$deniedTxt->id, $deniedPptx->id])->count());
     }
 
     public function test_explorer_search_and_detail_views_render_preview_controls_by_format(): void
@@ -580,6 +610,15 @@ class DocumentExplorerTest extends TestCase
                 ),
             ])->assertCreated()->json('id')
         );
+        $pptxDoc = Document::findOrFail(
+            $this->actingAs($admin)->postJson(route('documents.store', $folder), [
+                'file' => UploadedFile::fake()->create(
+                    'Slides.pptx',
+                    18,
+                    'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+                ),
+            ])->assertCreated()->json('id')
+        );
         $txtDoc = Document::findOrFail(
             $this->actingAs($admin)->postJson(route('documents.store', $folder), [
                 'file' => UploadedFile::fake()->createWithContent('Bitacora.txt', 'Linea 1'),
@@ -594,24 +633,33 @@ class DocumentExplorerTest extends TestCase
                 ),
             ])->assertCreated()->json('id')
         );
+        $pptDoc = Document::findOrFail(
+            $this->actingAs($admin)->postJson(route('documents.store', $folder), [
+                'file' => UploadedFile::fake()->create('Antigua.ppt', 16, 'application/vnd.ms-powerpoint'),
+            ])->assertCreated()->json('id')
+        );
 
-        // Explorador (folders.show): incluye modal y triggers Ver para PDF, DOCX y TXT, no para XLSX.
+        // Explorador (folders.show): incluye modal y triggers Ver para PDF, DOCX, PPTX y TXT; no para XLSX ni PPT legado.
         $folderRes = $this->actingAs($admin)->get(route('folders.show', $folder))->assertOk();
         $folderRes->assertSee('id="sdrPreviewModal"', false)
             ->assertSee('data-doc-name="Politica.pdf"', false)
             ->assertSee('data-doc-name="Acta.docx"', false)
+            ->assertSee('data-doc-name="Slides.pptx"', false)
             ->assertSee('data-doc-name="Bitacora.txt"', false)
-            ->assertDontSee('data-doc-name="Matriz.xlsx"', false);
+            ->assertDontSee('data-doc-name="Matriz.xlsx"', false)
+            ->assertDontSee('data-doc-name="Antigua.ppt"', false);
 
         // Búsqueda (documents.search): incluye modal y triggers Ver para formatos soportados.
         $searchRes = $this->actingAs($admin)->get(route('documents.search'))->assertOk();
         $searchRes->assertSee('id="sdrPreviewModal"', false)
             ->assertSee('data-preview-type="pdf"', false)
             ->assertSee('data-preview-type="docx"', false)
+            ->assertSee('data-preview-type="pptx"', false)
             ->assertSee('data-preview-type="text"', false)
-            ->assertDontSee('data-doc-name="Matriz.xlsx"', false);
+            ->assertDontSee('data-doc-name="Matriz.xlsx"', false)
+            ->assertDontSee('data-doc-name="Antigua.ppt"', false);
 
-        // Detalle (documents.show): PDF con iframe sandbox, DOCX con contenedor Mammoth, XLSX con aviso de descarga.
+        // Detalle (documents.show): PDF con iframe sandbox, DOCX con Mammoth, PPTX con JSZip local, XLSX/PPT con aviso de descarga.
         $this->actingAs($admin)->get(route('documents.show', $pdfDoc))
             ->assertOk()
             ->assertSee('Vista previa del documento')
@@ -629,11 +677,23 @@ class DocumentExplorerTest extends TestCase
             ->assertSee('id="sdr-detail-docx-preview"', false)
             ->assertSee('mammoth.browser.min.js');
 
+        $this->actingAs($admin)->get(route('documents.show', $pptxDoc))
+            ->assertOk()
+            ->assertSee('Vista previa del documento')
+            ->assertSee('id="sdr-detail-pptx-preview"', false)
+            ->assertSee('vendor/jszip/jszip.min.js');
+
         $this->actingAs($admin)->get(route('documents.show', $xlsxDoc))
             ->assertOk()
             ->assertSee('Vista previa del documento')
             ->assertSee('Este formato requiere descarga directa')
             ->assertSee('Descargar archivo')
             ->assertSee('Autor: '.$admin->name);
+
+        $this->actingAs($admin)->get(route('documents.show', $pptDoc))
+            ->assertOk()
+            ->assertSee('Vista previa del documento')
+            ->assertSee('Este formato requiere descarga directa')
+            ->assertSee('Descargar archivo');
     }
 }

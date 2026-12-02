@@ -39,6 +39,7 @@ class DocumentController extends Controller
             'isPreviewable' => $this->storage->isModalPreviewable($document->extension),
             'isImage' => $this->storage->isImage($document->extension),
             'isDocx' => $this->storage->isDocx($document->extension),
+            'isPptx' => $this->storage->isPptx($document->extension),
         ]);
     }
 
@@ -127,11 +128,16 @@ class DocumentController extends Controller
         $document->loadMissing('currentVersion');
 
         $isInline = $this->storage->isPreviewable($document->extension);
-        $isClientPreview = $request->query('viewer') === 'mammoth' && $this->storage->isDocx($document->extension);
+        $isDocxClientPreview = $request->query('viewer') === 'mammoth' && $this->storage->isDocx($document->extension);
+        $isPptxPreview = $this->storage->isPptx($document->extension);
 
-        $this->audit->log(($isInline || $isClientPreview) ? 'document.viewed' : 'document.downloaded', $document, [
+        $viewerType = $isPptxPreview
+            ? 'pptx'
+            : ($isDocxClientPreview ? 'mammoth' : ($isInline ? 'inline' : 'download'));
+
+        $this->audit->log(($isInline || $isDocxClientPreview || $isPptxPreview) ? 'document.viewed' : 'document.downloaded', $document, [
             'folder_id' => $document->folder_id,
-            'viewer' => $isClientPreview ? 'mammoth' : ($isInline ? 'inline' : 'download'),
+            'viewer' => $viewerType,
         ], $user);
 
         return $this->storage->streamResponse($document, inline: true);

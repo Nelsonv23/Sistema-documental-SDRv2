@@ -136,6 +136,25 @@
                                 <span>Descargar archivo</span>
                             </a>
                         </div>
+                    @elseif ($previewType === 'pptx')
+                        @include('partials.pptx-renderer-script')
+                        <div id="sdr-detail-pptx-preview"
+                             data-preview-url="{{ route('documents.preview', ['document' => $document, 'viewer' => 'pptx']) }}"
+                             data-download-url="{{ route('documents.download', $document) }}"
+                             style="max-height: 620px; overflow-y: auto;"></div>
+                        <div id="sdr-detail-pptx-fallback" class="ta-empty-state py-4 d-none">
+                            <div class="ta-empty-state__icon mx-auto mb-3">
+                                <i data-lucide="file-down" class="ta-icon"></i>
+                            </div>
+                            <h5 class="mb-2" style="color: var(--ta-text-primary);">No fue posible previsualizar esta presentación</h5>
+                            <p class="small mb-3" style="color: var(--ta-text-muted);">
+                                El archivo podría estar dañado o protegido con contraseña. Descárgalo directamente para abrirlo en tu equipo.
+                            </p>
+                            <a href="{{ route('documents.download', $document) }}" class="btn btn-primary btn-sm">
+                                <i data-lucide="download" class="ta-icon-xs"></i>
+                                <span>Descargar archivo</span>
+                            </a>
+                        </div>
                     @else
                         <div class="ta-empty-state py-5">
                             <div class="ta-empty-state__icon mx-auto mb-3">
@@ -248,6 +267,41 @@
                             fallback.classList.remove('d-none');
                         }
                     },
+                });
+            });
+        </script>
+    @endpush
+@endif
+
+@if ($isPptx)
+    @push('scripts')
+        <script>
+            document.addEventListener('DOMContentLoaded', () => {
+                const container = document.getElementById('sdr-detail-pptx-preview');
+                const fallback = document.getElementById('sdr-detail-pptx-fallback');
+                if (!container || typeof window.sdrRenderPptxPreview !== 'function') {
+                    return;
+                }
+
+                let pptxCleanup = null;
+                window.sdrRenderPptxPreview({
+                    url: container.dataset.previewUrl,
+                    container,
+                    downloadUrl: container.dataset.downloadUrl,
+                    onFallback: () => {
+                        container.classList.add('d-none');
+                        if (fallback) {
+                            fallback.classList.remove('d-none');
+                        }
+                    },
+                }).then((cleanupFn) => {
+                    pptxCleanup = cleanupFn;
+                });
+
+                window.addEventListener('pagehide', () => {
+                    if (typeof pptxCleanup === 'function') {
+                        pptxCleanup();
+                    }
                 });
             });
         </script>
