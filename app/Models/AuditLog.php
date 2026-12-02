@@ -155,6 +155,11 @@ class AuditLog extends Model
             'badge' => 'ta-badge-neutral',
             'group' => 'Sistema y auditoría',
         ],
+        'system.structure_reset' => [
+            'label' => 'Estructura SGI reinicializada',
+            'badge' => 'ta-badge-danger',
+            'group' => 'Sistema y auditoría',
+        ],
     ];
 
     protected $fillable = [

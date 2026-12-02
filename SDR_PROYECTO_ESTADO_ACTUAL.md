@@ -57,7 +57,7 @@
 - **Middleware (`app/Http/Middleware/`):** `EnsureUserIsActive` (expulsa cuentas desactivadas o eliminadas con `SoftDeletes`)
 - **Servicios (`app/Services/`):** `FolderPermissionService` (herencia, `DENY` absoluto y agregación en memoria `authorizedAreaSummary()` por áreas raíz sin N+1), `DocumentStorageService` (almacenamiento privado, clasificación de formatos previsualizables `pdf`/`img`/`txt`/`docx`/`pptx`, streaming `inline` UTF-8 con `nosniff`), `DocumentSearchService` (búsqueda híbrida FULLTEXT + `LIKE` parametrizado parcial e insensible a mayúsculas/minúsculas sobre `utf8mb4_unicode_ci` con escape de comodines `%`/`_`, filtro en cascada por `area` raíz y filtrado estricto por carpetas autorizadas/DENY), `AuditLogger`
 - **Políticas y Observer:** `FolderPolicy`, `DocumentPolicy`, `FolderObserver`
-- **Comandos Artisan (`app/Console/Commands/`):** `PurgeTrashedDocuments`, `CleanOrphanDocuments`, `ArchiveOldAuditLogs`
+- **Comandos Artisan (`app/Console/Commands/`):** `PurgeTrashedDocuments`, `CleanOrphanDocuments`, `ArchiveOldAuditLogs`, `ResetSgiStructureCommand` (`sdr:reset-sgi-structure --force`, limpia repositorio documental y disco privado `documents/` conservando `avatars/`/usuarios/roles/auditoría e inicializa las 13 macro-áreas SGI con 114 carpetas multinivel y `path` materializado vía `FolderObserver`)
 
 ### Vistas Blade (`resources/views/`)
 - **Layouts y parciales:** `layouts/app.blade.php`, `layouts/guest.blade.php` (incluye Bootstrap 5.3, Lucide Icons y Alpine.js), `partials/sidebar.blade.php`, `partials/navbar.blade.php`, `partials/footer.blade.php`, `partials/user-status-tag.blade.php` (`(Usuario eliminado)` / `(Inactivo)`), `partials/document-preview-modal.blade.php`, `partials/document-preview-button.blade.php`, `partials/docx-renderer-script.blade.php`, `partials/pptx-renderer-script.blade.php` (visor privado multi-formato: `<iframe sandbox>` / `<img>`, `mammoth.browser.min.js` en cliente para `.docx`, `public/vendor/jszip/jszip.min.js` local en cliente para `.pptx` con tarjetas por diapositiva/imágenes Blob liberadas al cerrar, y descarga directa para `.ppt`/`.xlsx`/`.xls`/`.zip`)
@@ -71,7 +71,7 @@
 - **Administración:** `admin/users/{index,create,edit}.blade.php`, `admin/trash/index.blade.php`, `admin/audit-logs/index.blade.php` (badges semánticos con etiquetas empresariales en español + tooltip técnico y filtro **Acción** agrupado por categoría)
 
 ### Pruebas automatizadas (`tests/`)
-- `tests/Feature/`: `AuthTest.php`, `AdminUsersTest.php`, `FolderPermissionTest.php`, `DocumentExplorerTest.php`, `AuditTrashCommentsNotificationsTest.php`, `ProfileTest.php`, `SecurityAuditTest.php`, `ExampleTest.php`
+- `tests/Feature/`: `AuthTest.php`, `AdminUsersTest.php`, `FolderPermissionTest.php`, `DocumentExplorerTest.php`, `AuditTrashCommentsNotificationsTest.php`, `ProfileTest.php`, `SecurityAuditTest.php`, `ResetSgiStructureTest.php`, `ExampleTest.php`
 - `tests/Unit/`: `ExampleTest.php`
 
 ### Últimos commits en `main` (`origin/main`)
@@ -97,6 +97,7 @@
    - Séptimo commit (catálogo legible en español y codificación semántica en Auditoría): `AuditLog` (`ACTION_CATALOG` y presenters), `AuditLogController` (filtro agrupado + CSV con descripción legible y código técnico), `resources/views/admin/audit-logs/index.blade.php`, `tests/Feature/AuditTrashCommentsNotificationsTest.php` y `SDR_PROYECTO_ESTADO_ACTUAL.md`.
    - Octavo commit (Dashboard ejecutivo Inicio vs Explorador limpio + cuota de hosting): `config/filesystems.php` (`hosting_quota_mb`), `.env.example`, `DashboardController`, `FolderController`, `routes/web.php`, `resources/views/partials/sidebar.blade.php`, `resources/views/dashboard/index.blade.php`, `resources/views/folders/index.blade.php`, `tests/Feature/{DocumentExplorerTest,ExampleTest}.php` y `SDR_PROYECTO_ESTADO_ACTUAL.md`.
    - Noveno commit (navegación y búsqueda por Áreas SGI con conteo acumulado multinivel): `FolderPermissionService`, `DocumentSearchService`, `SearchController`, `FolderController`, `routes/web.php` (`/documents/search`), `public/css/tailadmin-sdr.css`, `resources/views/documents/search.blade.php` (barra horizontal scrollable de áreas + select jerárquico + badge de área), `resources/views/folders/{index,show}.blade.php` (conteo acumulado en tabla + selector rápido de área en breadcrumb), `resources/views/folders/partials/tree-panel.blade.php` (auto-expansión y resaltado insensible a tildes), `tests/Feature/DocumentExplorerTest.php` y `SDR_PROYECTO_ESTADO_ACTUAL.md`.
+   - Décimo commit (comando idempotente de inicialización SGI `sdr:reset-sgi-structure`): `app/Console/Commands/ResetSgiStructureCommand.php`, `app/Models/AuditLog.php` (`system.structure_reset`), `tests/Feature/ResetSgiStructureTest.php` y `SDR_PROYECTO_ESTADO_ACTUAL.md`.
    - Subir la rama `main` a `origin/main` (incluyendo la documentación de seguimiento).
 2. **Desplegar los últimos cambios en Staging (`https://pruebas.sdrservicios.cl`):**
    - En `~/sdr-v2-staging`, ejecutar `git pull origin main` seguido de `php artisan migrate --force && php artisan view:clear && php artisan config:clear && php artisan route:clear`.
