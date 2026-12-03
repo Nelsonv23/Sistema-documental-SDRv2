@@ -1900,3 +1900,81 @@ input[type="file"].form-control::file-selector-button {
   border-color: var(--sdr-border-color);
   color: var(--ta-text-primary);
 }
+
+/* ---------- Mi Perfil: Diseño 2 niveles & Gobernanza ---------- */
+.sdr-profile-shell {
+  max-width: 80rem;
+  margin-inline: auto;
+}
+
+.sdr-profile-shell .ta-card {
+  border-radius: 16px;
+}
+
+.sdr-profile-shell .ta-card-header {
+  border-top-left-radius: 16px;
+  border-top-right-radius: 16px;
+}
+
+.sdr-profile-shell .ta-card-footer {
+  border-bottom-left-radius: 16px;
+  border-bottom-right-radius: 16px;
+}
+
+.sdr-dropzone-compact {
+  padding: 1.25rem 1rem;
+  border-radius: 12px;
+}
+
+.sdr-governance-divider {
+  border-top: 1px solid var(--ta-border-divider);
+  padding-top: 1.25rem;
+}
+
+@media (min-width: 992px) {
+  .sdr-governance-divider {
+    border-top: 0;
+    padding-top: 0;
+    border-left: 1px solid var(--ta-border-divider);
+    padding-left: 1.5rem;
+  }
+}
+
+.sdr-area-access-pill {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: 12px;
+  border: 1px solid var(--ta-brand-100);
+  background-color: rgba(236, 243, 255, 0.7);
+  color: var(--ta-brand-600);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  min-width: 0;
+}
+
+[data-theme="dark"] .sdr-area-access-pill,
+[data-bs-theme="dark"] .sdr-area-access-pill,
+.dark-mode .sdr-area-access-pill {
+  border-color: rgba(70, 95, 255, 0.25);
+  background-color: rgba(70, 95, 255, 0.12);
+  color: #93c5fd;
+}
+
+.sdr-privilege-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.625rem 0.875rem;
+  border-radius: 12px;
+  border: 1px solid var(--ta-border-light);
+  background-color: var(--ta-bg-subtle);
+}
+
+[data-theme="dark"] .sdr-privilege-row,
+[data-bs-theme="dark"] .sdr-privilege-row,
+.dark-mode .sdr-privilege-row {
+  background-color: rgba(255, 255, 255, 0.02);
+}

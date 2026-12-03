@@ -2,7 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Models\Folder;
 use App\Models\User;
+use App\Services\FolderPermissionService;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -257,5 +259,132 @@ class ProfileTest extends TestCase
             $this->assertStringStartsWith('avatars/', $avatarPath);
             Storage::disk('local')->assertExists($avatarPath);
         }
+    }
+
+    public function test_profile_displays_authorized_root_areas_with_strict_deny_precedence_and_expandable_list(): void
+    {
+        $permissions = app(FolderPermissionService::class);
+
+        $admin = User::factory()->create();
+        $admin->syncRoles(['Administrador']);
+
+        $colaboradorConAreas = User::factory()->create();
+        $colaboradorConAreas->syncRoles(['Colaborador']);
+
+        $colaboradorSinAreas = User::factory()->create();
+        $colaboradorSinAreas->syncRoles(['Colaborador']);
+
+        $roots = [];
+        for ($i = 1; $i <= 8; $i++) {
+            $label = sprintf('Área SGI %02d', $i);
+            $roots[$i] = Folder::create(['name' => $label, 'created_by' => $admin->id]);
+        }
+
+        // Subcarpeta interna no debe aparecer en la lista de macro-áreas raíz.
+        Folder::create([
+            'name' => 'Subcarpeta Interna Oculta',
+            'parent_id' => $roots[1]->id,
+            'created_by' => $admin->id,
+        ]);
+
+        // Otorgar acceso del 1 al 7, pero aplicar DENY explícito en Área SGI 07 (y 08 sin permiso).
+        for ($i = 1; $i <= 7; $i++) {
+            $permissions->grantAccess($roots[$i], $colaboradorConAreas, $admin);
+        }
+        $permissions->denyAccess($roots[7], $colaboradorConAreas, $admin);
+
+        // Con 6 áreas visibles (01..06), oculta estrictamente 07 (DENY), 08 (sin permiso) y subcarpeta.
+        $this->actingAs($colaboradorConAreas)
+            ->get(route('profile.edit'))
+            ->assertOk()
+            ->assertSee('Áreas Autorizadas y Permisos Efectivos')
+            ->assertSee('Áreas SGI Habilitadas')
+            ->assertSee('6 áreas habilitadas')
+            ->assertSee('Área SGI 01')
+            ->assertSee('Área SGI 06')
+            ->assertDontSee('Área SGI 07')
+            ->assertDontSee('Área SGI 08')
+            ->assertDontSee('Subcarpeta Interna Oculta')
+            ->assertDontSee('Ver todas las áreas (+');
+
+        // Administrador ve todas las áreas raíz (8 > 6) con botón de expansión Alpine (+2).
+        $this->actingAs($admin)
+            ->get(route('profile.edit'))
+            ->assertOk()
+            ->assertSee('8 áreas habilitadas')
+            ->assertSee('Área SGI 01')
+            ->assertSee('Área SGI 08')
+            ->assertDontSee('Subcarpeta Interna Oculta')
+            ->assertSee('Ver todas las áreas (+2)');
+
+        // Colaborador sin áreas asignadas ve aviso neutro.
+        $this->actingAs($colaboradorSinAreas)
+            ->get(route('profile.edit'))
+            ->assertOk()
+            ->assertSee('0 áreas habilitadas')
+            ->assertSee('Sin áreas asignadas');
+    }
+
+    public function test_profile_displays_effective_role_privilege_matrix_for_all_roles(): void
+    {
+        $admin = User::factory()->create();
+        $admin->syncRoles(['Administrador']);
+
+        $jefatura = User::factory()->create();
+        $jefatura->syncRoles(['Jefatura']);
+
+        $colaborador = User::factory()->create();
+        $colaborador->syncRoles(['Colaborador']);
+
+        $this->actingAs($admin)
+            ->get(route('profile.edit'))
+            ->assertOk()
+            ->assertSee('Privilegios Operativos')
+            ->assertSee('Visualizar documentos')
+            ->assertSee('Descargar archivos')
+            ->assertSee('Subir y reemplazar versiones')
+            ->assertSee('Administrar carpetas')
+            ->assertSee('Papelera y auditoría')
+            ->assertSee('ACTIVO')
+            ->assertDontSee('NO ASIGNADO')
+            ->assertViewHas('rolePrivileges', function (array $privileges): bool {
+                return collect($privileges)->pluck('granted', 'key')->all() === [
+                    'documents.view' => true,
+                    'documents.download' => true,
+                    'documents.upload' => true,
+                    'folders.manage' => true,
+                    'admin.modules' => true,
+                ];
+            });
+
+        $this->actingAs($jefatura)
+            ->get(route('profile.edit'))
+            ->assertOk()
+            ->assertSee('ACTIVO')
+            ->assertSee('NO ASIGNADO')
+            ->assertViewHas('rolePrivileges', function (array $privileges): bool {
+                return collect($privileges)->pluck('granted', 'key')->all() === [
+                    'documents.view' => true,
+                    'documents.download' => true,
+                    'documents.upload' => true,
+                    'folders.manage' => true,
+                    'admin.modules' => false,
+                ];
+            });
+
+        $this->actingAs($colaborador)
+            ->get(route('profile.edit'))
+            ->assertOk()
+            ->assertSee('ACTIVO')
+            ->assertSee('NO ASIGNADO')
+            ->assertViewHas('rolePrivileges', function (array $privileges): bool {
+                return collect($privileges)->pluck('granted', 'key')->all() === [
+                    'documents.view' => true,
+                    'documents.download' => true,
+                    'documents.upload' => true,
+                    'folders.manage' => false,
+                    'admin.modules' => false,
+                ];
+            });
     }
 }

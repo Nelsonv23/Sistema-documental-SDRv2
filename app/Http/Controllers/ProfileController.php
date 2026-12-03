@@ -3,8 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Actions\Fortify\UpdateUserPassword;
+use App\Models\Folder;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\FolderPermissionService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -17,12 +19,25 @@ class ProfileController extends Controller
 {
     public function __construct(
         private readonly AuditLogger $audit,
+        private readonly FolderPermissionService $permissions,
     ) {}
 
     public function edit(Request $request): View
     {
+        $user = $request->user()->loadMissing('roles');
+        $accessibleIdSet = array_flip($this->permissions->accessibleFolderIds($user));
+
+        $authorizedAreas = Folder::query()
+            ->whereNull('parent_id')
+            ->orderBy('name')
+            ->get(['id', 'name'])
+            ->filter(fn (Folder $folder): bool => isset($accessibleIdSet[(int) $folder->id]))
+            ->values();
+
         return view('profile.edit', [
-            'user' => $request->user()->loadMissing('roles'),
+            'user' => $user,
+            'authorizedAreas' => $authorizedAreas,
+            'rolePrivileges' => $this->resolveRolePrivileges($user),
         ]);
     }
 
@@ -169,5 +184,45 @@ SVG;
             'Content-Type' => 'image/svg+xml; charset=utf-8',
             'Cache-Control' => 'private, max-age=3600',
         ]);
+    }
+
+    /**
+     * Construye la matriz de privilegios efectivos del usuario según políticas, roles Spatie y permisos.
+     *
+     * @return array<int, array{key: string, label: string, granted: bool}>
+     */
+    private function resolveRolePrivileges(User $user): array
+    {
+        $isActive = $user->is_active !== false;
+        $isAdmin = $isActive && $user->hasRole('Administrador');
+        $hasDocumentRole = $isActive && ($isAdmin || $user->hasAnyRole(['Jefatura', 'Colaborador']));
+
+        return [
+            [
+                'key' => 'documents.view',
+                'label' => 'Visualizar documentos',
+                'granted' => $hasDocumentRole || ($isActive && $user->can('documents.view')),
+            ],
+            [
+                'key' => 'documents.download',
+                'label' => 'Descargar archivos',
+                'granted' => $hasDocumentRole || ($isActive && $user->can('documents.download')),
+            ],
+            [
+                'key' => 'documents.upload',
+                'label' => 'Subir y reemplazar versiones',
+                'granted' => $hasDocumentRole || ($isActive && $user->can('documents.upload')),
+            ],
+            [
+                'key' => 'folders.manage',
+                'label' => 'Administrar carpetas',
+                'granted' => $isActive && ($user->can('createRoot', Folder::class) || $user->can('folders.manage')),
+            ],
+            [
+                'key' => 'admin.modules',
+                'label' => 'Papelera y auditoría',
+                'granted' => $isAdmin || ($isActive && ($user->can('admin.audit') || $user->can('admin.trash'))),
+            ],
+        ];
     }
 }
