@@ -8,6 +8,7 @@ use App\Services\AuditLogger;
 use App\Services\DocumentStorageService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 
@@ -236,25 +237,15 @@ class ResetSgiStructureCommand extends Command
 
     private function cleanPrivateDocumentsDisk(): int
     {
-        $disk = Storage::disk(DocumentStorageService::DISK);
-        $baseDir = DocumentStorageService::DIRECTORY;
+        $documentsPath = Storage::disk(DocumentStorageService::DISK)
+            ->path(DocumentStorageService::DIRECTORY);
 
-        if (! $disk->exists($baseDir)) {
+        if (! File::exists($documentsPath) || ! File::isDirectory($documentsPath)) {
             return 0;
         }
 
-        $deletedCount = 0;
-        foreach ($disk->allFiles($baseDir) as $filePath) {
-            if ($disk->delete($filePath)) {
-                $deletedCount++;
-            }
-        }
-
-        $directories = $disk->allDirectories($baseDir);
-        rsort($directories);
-        foreach ($directories as $dir) {
-            $disk->deleteDirectory($dir);
-        }
+        $deletedCount = count(File::allFiles($documentsPath));
+        File::cleanDirectory($documentsPath);
 
         return $deletedCount;
     }

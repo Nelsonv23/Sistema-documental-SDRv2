@@ -140,7 +140,18 @@ class DocumentController extends Controller
             'viewer' => $viewerType,
         ], $user);
 
-        return $this->storage->streamResponse($document, inline: true);
+        $response = $this->storage->streamResponse($document, inline: true);
+        $response->headers->set('X-Frame-Options', 'SAMEORIGIN');
+        $response->headers->set('Content-Security-Policy', "frame-ancestors 'self'");
+
+        if ($isInline || $isPptxPreview) {
+            $disposition = (string) $response->headers->get('Content-Disposition');
+            if ($disposition === '' || ! str_starts_with(strtolower($disposition), 'inline')) {
+                $response->headers->set('Content-Disposition', 'inline; filename="'.$document->name.'"');
+            }
+        }
+
+        return $response;
     }
 
     public function download(Request $request, Document $document): StreamedResponse

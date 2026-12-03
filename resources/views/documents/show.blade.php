@@ -106,11 +106,16 @@
                                  style="max-height: 540px; object-fit: contain;">
                         </div>
                     @elseif ($previewType === 'pdf')
-                        <iframe sandbox="allow-same-origin allow-scripts"
-                                src="{{ route('documents.preview', $document) }}"
+                        <iframe src="{{ route('documents.preview', $document) }}"
                                 title="Vista previa de {{ $document->name }}"
                                 class="w-100 border rounded-3 bg-white"
                                 style="height: 560px;"></iframe>
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-2 px-1 small" style="color: var(--ta-text-muted);">
+                            <span>Si tu navegador o dispositivo móvil no muestra el PDF embebido, ábrelo directamente.</span>
+                            <a href="{{ route('documents.preview', $document) }}" target="_blank" rel="noopener" class="fw-semibold text-decoration-none">
+                                Abrir PDF directamente →
+                            </a>
+                        </div>
                     @elseif ($previewType === 'text')
                         <iframe sandbox
                                 src="{{ route('documents.preview', $document) }}"

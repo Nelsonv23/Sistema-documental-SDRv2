@@ -496,10 +496,13 @@ class DocumentExplorerTest extends TestCase
             ->assertSee('En Papelera')
             ->assertSee(route('admin.trash.index'))
             ->assertSee('Distribución por formato')
+            ->assertSee('#DC2626', false)
+            ->assertSee('bg-red-600', false)
             ->assertSee('Documentos recientes autorizados')
             ->assertSee('Propio.pdf')
             ->assertSee('Nomina_Secreta.xlsx')
-            ->assertSee('id="sdrPreviewModal"', false);
+            ->assertSee('id="sdrPreviewModal"', false)
+            ->assertSee('id="sdrPreviewPdfDirectLink"', false);
 
         // 2. Dashboard Jefatura: KPIs propios y respeto estricto de DENY en métricas y recientes.
         $jefaturaDashboard = $this->actingAs($jefatura)->get(route('dashboard'))->assertOk();
@@ -668,10 +671,17 @@ class DocumentExplorerTest extends TestCase
             ])->assertCreated()->json('id')
         );
 
-        // PDF, TXT e imagen sirven inline con nosniff y registran document.viewed.
+        // PDF, TXT e imagen sirven inline con nosniff, cabeceras de iframe en mismo origen y registran document.viewed.
         $pdfRes = $this->actingAs($colaborador)->get(route('documents.preview', $pdfDoc))->assertOk();
         $this->assertStringContainsString('inline', (string) $pdfRes->headers->get('Content-Disposition'));
         $this->assertSame('nosniff', $pdfRes->headers->get('X-Content-Type-Options'));
+        $this->assertSame('SAMEORIGIN', $pdfRes->headers->get('X-Frame-Options'));
+        $this->assertStringContainsString("frame-ancestors 'self'", (string) $pdfRes->headers->get('Content-Security-Policy'));
+
+        // La descarga directa conserva attachment con el nombre original del documento.
+        $downloadRes = $this->actingAs($colaborador)->get(route('documents.download', $pdfDoc))->assertOk();
+        $this->assertStringContainsString('attachment', (string) $downloadRes->headers->get('Content-Disposition'));
+        $this->assertStringContainsString($pdfDoc->name, (string) $downloadRes->headers->get('Content-Disposition'));
 
         $txtRes = $this->actingAs($colaborador)->get(route('documents.preview', $txtDoc))->assertOk();
         $this->assertStringContainsString('inline', (string) $txtRes->headers->get('Content-Disposition'));
@@ -782,11 +792,13 @@ class DocumentExplorerTest extends TestCase
             ->assertDontSee('data-doc-name="Matriz.xlsx"', false)
             ->assertDontSee('data-doc-name="Antigua.ppt"', false);
 
-        // Detalle (documents.show): PDF con iframe sandbox, DOCX con Mammoth, PPTX con JSZip local, XLSX/PPT con aviso de descarga.
+        // Detalle (documents.show): PDF con iframe mismo origen sin sandbox, DOCX con Mammoth, PPTX con JSZip local, XLSX/PPT con aviso de descarga.
         $this->actingAs($admin)->get(route('documents.show', $pdfDoc))
             ->assertOk()
             ->assertSee('Vista previa del documento')
-            ->assertSee('<iframe sandbox="allow-same-origin allow-scripts"', false)
+            ->assertSee('<iframe src="'.route('documents.preview', $pdfDoc).'"', false)
+            ->assertDontSee('<iframe sandbox="allow-same-origin allow-scripts" src="'.route('documents.preview', $pdfDoc).'"', false)
+            ->assertSee('Abrir PDF directamente')
             ->assertSee('Abrir en pestaña nueva');
 
         $this->actingAs($admin)->get(route('documents.show', $txtDoc))

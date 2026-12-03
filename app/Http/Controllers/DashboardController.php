@@ -195,12 +195,12 @@ class DashboardController extends Controller
     private function buildFormatDistribution(array $accessibleIds): array
     {
         $buckets = [
-            'pdf' => ['label' => 'PDF', 'color' => '#465FFF', 'count' => 0],
-            'word' => ['label' => 'Word', 'color' => '#2563EB', 'count' => 0],
-            'powerpoint' => ['label' => 'PowerPoint', 'color' => '#EA580C', 'count' => 0],
-            'excel' => ['label' => 'Excel', 'color' => '#059669', 'count' => 0],
-            'images' => ['label' => 'Imágenes', 'color' => '#7C3AED', 'count' => 0],
-            'other' => ['label' => 'Otros', 'color' => '#64748B', 'count' => 0],
+            'pdf' => ['label' => 'PDF', 'color' => '#DC2626', 'class' => 'bg-red-600', 'count' => 0],
+            'word' => ['label' => 'Word', 'color' => '#2563EB', 'class' => 'bg-blue-600', 'count' => 0],
+            'powerpoint' => ['label' => 'PowerPoint', 'color' => '#EA580C', 'class' => 'bg-orange-600', 'count' => 0],
+            'excel' => ['label' => 'Excel', 'color' => '#16A34A', 'class' => 'bg-green-600', 'count' => 0],
+            'images' => ['label' => 'Imágenes', 'color' => '#7C3AED', 'class' => 'bg-purple-600', 'count' => 0],
+            'other' => ['label' => 'Otros', 'color' => '#64748B', 'class' => 'bg-slate-500', 'count' => 0],
         ];
 
         if ($accessibleIds !== []) {
@@ -236,6 +236,7 @@ class DashboardController extends Controller
             return [
                 'label' => $bucket['label'],
                 'color' => $bucket['color'],
+                'class' => $bucket['class'],
                 'count' => $bucket['count'],
                 'percent' => $percent,
             ];

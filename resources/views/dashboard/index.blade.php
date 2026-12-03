@@ -387,7 +387,7 @@
                                 <div>
                                     <div class="d-flex justify-content-between align-items-center mb-1 small">
                                         <span class="d-inline-flex align-items-center gap-2 fw-medium" style="color: var(--ta-text-primary);">
-                                            <span style="width: 10px; height: 10px; border-radius: 3px; background-color: {{ $item['color'] }}; display: inline-block;"></span>
+                                            <span class="{{ $item['class'] }}" style="width: 10px; height: 10px; border-radius: 3px; background-color: {{ $item['color'] }}; display: inline-block;"></span>
                                             <span>{{ $item['label'] }}</span>
                                         </span>
                                         <span style="color: var(--ta-text-muted);">
@@ -395,7 +395,7 @@
                                         </span>
                                     </div>
                                     <div class="progress" style="height: 6px; border-radius: 999px; background-color: var(--sdr-surface-subtle);">
-                                        <div class="progress-bar"
+                                        <div class="progress-bar {{ $item['class'] }}"
                                              style="width: {{ $item['percent'] }}%; background-color: {{ $item['color'] }}; border-radius: 999px;"></div>
                                     </div>
                                 </div>

@@ -29,14 +29,23 @@
                          style="max-height: 70vh; object-fit: contain;">
                 </div>
 
-                {{-- Visor PDF (sandbox con plugin PDF nativo del navegador) --}}
+                {{-- Visor PDF nativo en origen propio (sin sandbox que bloquee el plugin PDF de Brave/Chrome/Edge) --}}
                 <div id="sdrPreviewPdfWrap" class="d-none">
                     <iframe id="sdrPreviewPdfFrame"
-                            sandbox="allow-same-origin allow-scripts"
                             src="about:blank"
                             title="Vista previa PDF"
                             class="w-100 border rounded-3 bg-white"
                             style="height: 70vh;"></iframe>
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-2 px-1 small" style="color: var(--ta-text-muted);">
+                        <span>Si tu navegador o dispositivo móvil no muestra el PDF embebido, ábrelo directamente.</span>
+                        <a id="sdrPreviewPdfDirectLink"
+                           href="#"
+                           target="_blank"
+                           rel="noopener"
+                           class="fw-semibold text-decoration-none">
+                            Abrir PDF directamente →
+                        </a>
+                    </div>
                 </div>
 
                 {{-- Visor TXT (sandbox estricto sin scripts) --}}
@@ -130,6 +139,7 @@
                 const imageEl = document.getElementById('sdrPreviewImage');
                 const pdfWrap = document.getElementById('sdrPreviewPdfWrap');
                 const pdfFrame = document.getElementById('sdrPreviewPdfFrame');
+                const pdfDirectLink = document.getElementById('sdrPreviewPdfDirectLink');
                 const textWrap = document.getElementById('sdrPreviewTextWrap');
                 const textFrame = document.getElementById('sdrPreviewTextFrame');
                 const docxWrap = document.getElementById('sdrPreviewDocxWrap');
@@ -167,6 +177,7 @@
 
                     if (imageEl) imageEl.src = '';
                     if (pdfFrame) pdfFrame.src = 'about:blank';
+                    if (pdfDirectLink) pdfDirectLink.href = '#';
                     if (textFrame) textFrame.src = 'about:blank';
                     if (docxContainer) docxContainer.innerHTML = '';
                     if (pptxContainer) pptxContainer.innerHTML = '';
@@ -231,6 +242,9 @@
                     } else if (previewType === 'pdf' && previewUrl) {
                         pdfFrame.title = 'Vista previa de ' + docName;
                         pdfFrame.src = previewUrl;
+                        if (pdfDirectLink) {
+                            pdfDirectLink.href = previewUrl;
+                        }
                         pdfWrap.classList.remove('d-none');
                     } else if (previewType === 'text' && previewUrl) {
                         textFrame.title = 'Vista previa de ' + docName;
