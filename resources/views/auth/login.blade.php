@@ -41,7 +41,7 @@
                        required
                        autocomplete="current-password">
                 <button type="button"
-                        class="btn btn-link position-absolute top-50 end-0 translate-middle-y d-inline-flex align-items-center justify-content-center border-0 bg-transparent text-decoration-none shadow-none px-2 me-1"
+                        class="btn btn-link position-absolute top-50 end-0 translate-middle-y d-inline-flex align-items-center justify-content-center border-0 bg-transparent text-decoration-none px-2 me-1"
                         style="color: var(--ta-text-muted); cursor: pointer; z-index: 4; width: 2.25rem; height: 2.25rem;"
                         x-on:click="showPassword = !showPassword"
                         :aria-label="showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'"

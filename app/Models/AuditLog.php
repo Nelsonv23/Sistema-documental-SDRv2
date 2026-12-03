@@ -35,6 +35,11 @@ class AuditLog extends Model
             'badge' => 'ta-badge-danger',
             'group' => 'Autenticación',
         ],
+        'login_locked' => [
+            'label' => 'Acceso bloqueado por intentos fallidos',
+            'badge' => 'ta-badge-warning',
+            'group' => 'Autenticación',
+        ],
         'login.failed' => [
             'label' => 'Intento de acceso fallido',
             'badge' => 'ta-badge-danger',

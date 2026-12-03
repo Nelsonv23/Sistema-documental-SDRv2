@@ -7,6 +7,7 @@ use App\Actions\Fortify\UpdateUserPassword;
 use App\Models\User;
 use App\Services\AuditLogger;
 use Illuminate\Auth\Events\Failed;
+use Illuminate\Auth\Events\Lockout;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -66,9 +67,41 @@ class FortifyServiceProvider extends ServiceProvider
         });
 
         RateLimiter::for('login', function (Request $request) {
-            $throttleKey = Str::transliterate(Str::lower((string) $request->input(Fortify::username())).'|'.$request->ip());
+            $email = Str::lower((string) $request->input(Fortify::username()));
+            $throttleKey = Str::transliterate($email.'|'.$request->ip());
 
-            return Limit::perMinute(5)->by($throttleKey);
+            return Limit::perMinute(5)
+                ->by($throttleKey)
+                ->response(function (Request $request, array $headers) use ($email) {
+                    $user = $email !== '' ? User::where('email', $email)->first() : null;
+                    $seconds = max(1, (int) ($headers['Retry-After'] ?? 60));
+
+                    app(AuditLogger::class)->log('login_locked', $user, array_filter([
+                        'email' => $email !== '' ? $email : null,
+                        'reason' => 'rate_limit_exceeded',
+                        'retry_after' => $seconds,
+                    ], static fn ($value): bool => $value !== null), $user);
+
+                    $message = __('auth.throttle', ['seconds' => $seconds]);
+
+                    if ($request->expectsJson()) {
+                        return response()->json(['message' => $message], 429, $headers);
+                    }
+
+                    throw ValidationException::withMessages([
+                        Fortify::username() => [$message],
+                    ])->status(429);
+                });
+        });
+
+        Event::listen(Lockout::class, function (Lockout $event): void {
+            $email = Str::lower((string) $event->request->input(Fortify::username()));
+            $user = $email !== '' ? User::where('email', $email)->first() : null;
+
+            app(AuditLogger::class)->log('login_locked', $user, array_filter([
+                'email' => $email !== '' ? $email : null,
+                'reason' => 'fortify_lockout',
+            ], static fn ($value): bool => $value !== null), $user);
         });
 
         Event::listen(Login::class, function (Login $event): void {

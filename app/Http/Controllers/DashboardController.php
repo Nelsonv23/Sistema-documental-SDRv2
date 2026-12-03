@@ -90,7 +90,7 @@ class DashboardController extends Controller
         $securityEvents24h = AuditLog::query()->where('created_at', '>=', $since24h)->count();
         $failedLogins24h = AuditLog::query()
             ->where('created_at', '>=', $since24h)
-            ->whereIn('action', ['login_failed', 'login.failed'])
+            ->whereIn('action', ['login_failed', 'login.failed', 'login_locked'])
             ->count();
 
         $trashedCount = Document::query()->trashed()->count();

@@ -23,17 +23,17 @@ class EnsureUserIsActive
                 ? 'Esta cuenta fue eliminada. Contacta al administrador del sistema.'
                 : 'Tu cuenta está desactivada. Contacta al administrador del sistema.';
 
-            if ($request->expectsJson()) {
-                return response()->json([
-                    'message' => $message,
-                ], 403);
-            }
-
             Auth::guard('web')->logout();
 
             if ($request->hasSession()) {
                 $request->session()->invalidate();
                 $request->session()->regenerateToken();
+            }
+
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'message' => $message,
+                ], 403);
             }
 
             return redirect()

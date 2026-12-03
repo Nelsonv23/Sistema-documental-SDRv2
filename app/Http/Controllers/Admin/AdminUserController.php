@@ -227,6 +227,10 @@ class AdminUserController extends Controller
             'is_active' => ! $user->is_active,
         ])->save();
 
+        if (! $user->is_active && config('session.driver') === 'database') {
+            DB::table('sessions')->where('user_id', $user->id)->delete();
+        }
+
         $this->audit->log('user.status_toggled', $user, [
             'is_active' => $user->is_active,
         ], $request->user());
