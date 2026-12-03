@@ -237,6 +237,9 @@
 
                     if (previewType === 'image' && previewUrl) {
                         imageEl.alt = docName;
+                        imageEl.onerror = () => {
+                            showUnsupportedState('No se pudo cargar la imagen para vista previa. Puedes descargar el archivo.');
+                        };
                         imageEl.src = previewUrl;
                         imageWrap.classList.remove('d-none');
                     } else if (previewType === 'pdf' && previewUrl) {

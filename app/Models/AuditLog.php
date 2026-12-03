@@ -210,6 +210,20 @@ class AuditLog extends Model
         return $query->orderByDesc('created_at')->orderByDesc('id');
     }
 
+    /**
+     * Neutraliza inyección de fórmulas en celdas CSV (CWE-1236) al abrir en Excel/LibreOffice.
+     */
+    public static function sanitizeCsvCell(mixed $value): string
+    {
+        $text = (string) ($value ?? '');
+
+        if ($text !== '' && preg_match('/^[\t\r ]*[=+\-@]/', $text) === 1) {
+            return "'".$text;
+        }
+
+        return $text;
+    }
+
     public static function labelFor(string $action): string
     {
         if (isset(self::ACTION_CATALOG[$action])) {

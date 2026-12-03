@@ -41,34 +41,40 @@ class CommentController extends Controller
         ], $user);
 
         if ($document->folder !== null) {
-            $recipients = User::query()
+            $candidates = User::query()
                 ->active()
                 ->whereKeyNot($user->id)
                 ->with('roles')
                 ->get();
 
+            $authorizedRecipients = $this->permissions->filterUsersWithAccess($candidates, $document->folder);
             $targetUrl = route('documents.show', $document).'#comments';
+            $now = now();
+            $rows = [];
 
-            foreach ($recipients as $recipient) {
-                if (! $this->permissions->canAccess($recipient, $document->folder)) {
-                    continue;
-                }
-
+            foreach ($authorizedRecipients as $recipient) {
                 $isOwner = $document->created_by !== null && (int) $recipient->id === (int) $document->created_by;
 
-                Notification::create([
+                $rows[] = [
                     'user_id' => $recipient->id,
                     'type' => 'comment.created',
                     'title' => $isOwner ? 'Nuevo comentario en tu documento' : 'Nuevo comentario en un documento',
                     'body' => "{$user->name} comentó en \"{$document->name}\".",
-                    'data' => [
+                    'data' => json_encode([
                         'document_id' => $document->id,
                         'document_name' => $document->name,
                         'comment_id' => $comment->id,
                         'actor_name' => $user->name,
                         'url' => $targetUrl,
-                    ],
-                ]);
+                    ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                    'read_at' => null,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
+            }
+
+            if ($rows !== []) {
+                Notification::insert($rows);
             }
         }
 

@@ -241,8 +241,13 @@ class ResetSgiStructureCommand extends Command
 
     private function cleanPrivateDocumentsDisk(): int
     {
-        $documentsPath = Storage::disk(DocumentStorageService::DISK)
-            ->path(DocumentStorageService::DIRECTORY);
+        if (! extension_loaded('fileinfo') && ! app()->runningUnitTests()) {
+            $diskRoot = (string) config('filesystems.disks.'.DocumentStorageService::DISK.'.root', storage_path('app/private'));
+            $documentsPath = rtrim($diskRoot, '/\\').DIRECTORY_SEPARATOR.DocumentStorageService::DIRECTORY;
+        } else {
+            $documentsPath = Storage::disk(DocumentStorageService::DISK)
+                ->path(DocumentStorageService::DIRECTORY);
+        }
 
         if (! File::exists($documentsPath) || ! File::isDirectory($documentsPath)) {
             return 0;

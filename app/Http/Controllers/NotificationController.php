@@ -18,16 +18,11 @@ class NotificationController extends Controller
     public function unreadCount(Request $request): JsonResponse
     {
         $user = $request->user();
-        $userId = (int) $user->id;
 
         // Liberar bloqueo de sesión temprano en polling periódico.
         $request->session()->save();
 
-        $unreadCount = Notification::query()
-            ->where('user_id', $userId)
-            ->whereNull('read_at')
-            ->count();
-
+        $unreadCount = $this->notificationService->unreadCountForUser($user);
         $recent = $this->notificationService->presentRecentForUser($user);
 
         return response()->json([
@@ -39,20 +34,14 @@ class NotificationController extends Controller
     public function index(Request $request): View
     {
         $user = $request->user();
-        $userId = (int) $user->id;
         $filter = $request->string('filter')->toString() === 'unread' ? 'unread' : 'all';
 
-        $unreadCount = Notification::query()
-            ->where('user_id', $userId)
-            ->whereNull('read_at')
-            ->count();
+        $baseQuery = $this->notificationService->visibleQueryForUser($user);
 
-        $totalCount = Notification::query()
-            ->where('user_id', $userId)
-            ->count();
+        $unreadCount = $this->notificationService->unreadCountForUser($user);
+        $totalCount = (clone $baseQuery)->count();
 
-        $notifications = Notification::query()
-            ->where('user_id', $userId)
+        $notifications = (clone $baseQuery)
             ->when($filter === 'unread', static fn ($query) => $query->whereNull('read_at'))
             ->orderByDesc('created_at')
             ->orderByDesc('id')
@@ -113,12 +102,10 @@ class NotificationController extends Controller
         }
 
         $query->update(['read_at' => now()]);
+        $this->notificationService->flushCache();
 
         if ($request->expectsJson()) {
-            $remaining = Notification::query()
-                ->where('user_id', $request->user()->id)
-                ->whereNull('read_at')
-                ->count();
+            $remaining = $this->notificationService->unreadCountForUser($request->user());
 
             return response()->json(['unread_count' => $remaining]);
         }

@@ -452,7 +452,7 @@ a:hover {
   body.ta-sidebar-collapsed .ta-brand-text-wrap,
   body.ta-sidebar-collapsed .ta-nav-group-label,
   body.ta-sidebar-collapsed .ta-nav-link-text {
-    display: none;
+    display: none !important;
   }
 
   body.ta-sidebar-collapsed .ta-sidebar-nav {
@@ -573,8 +573,8 @@ a:hover {
 }
 
 .sdr-notif-dropdown {
-  width: 380px !important;
-  min-width: 340px;
+  width: min(380px, calc(100vw - 2rem)) !important;
+  min-width: min(340px, calc(100vw - 2rem));
   max-width: calc(100vw - 2rem);
   padding: 0 !important;
   border-radius: 12px;
@@ -1427,6 +1427,13 @@ input[type="file"].form-control::file-selector-button {
   color: #FFFFFF;
 }
 
+.pagination .page-item.disabled .page-link {
+  background-color: var(--ta-bg-subtle);
+  color: var(--ta-text-caption);
+  border-color: var(--ta-border-light);
+  opacity: 0.72;
+}
+
 /* ---------- Empty State & Dropzone ---------- */
 .ta-empty-state {
   text-align: center;
@@ -1981,4 +1988,50 @@ input[type="file"].form-control::file-selector-button {
 [data-bs-theme="dark"] .sdr-privilege-row,
 .dark-mode .sdr-privilege-row {
   background-color: rgba(255, 255, 255, 0.02);
+}
+
+/* ---------- Contraste WCAG AA Modo Oscuro (enlaces, badges, outlines) ---------- */
+[data-theme="dark"] a:not(.btn):not(.ta-nav-link):not(.ta-dropdown-item):not(.sdr-notif-item):not(.sdr-tree-link):not(.page-link):not(.sdr-area-pill),
+[data-bs-theme="dark"] a:not(.btn):not(.ta-nav-link):not(.ta-dropdown-item):not(.sdr-notif-item):not(.sdr-tree-link):not(.page-link):not(.sdr-area-pill),
+.dark-mode a:not(.btn):not(.ta-nav-link):not(.ta-dropdown-item):not(.sdr-notif-item):not(.sdr-tree-link):not(.page-link):not(.sdr-area-pill) {
+  color: #8fa8ff;
+}
+
+[data-theme="dark"] a:not(.btn):not(.ta-nav-link):not(.ta-dropdown-item):not(.sdr-notif-item):not(.sdr-tree-link):not(.page-link):not(.sdr-area-pill):hover,
+[data-bs-theme="dark"] a:not(.btn):not(.ta-nav-link):not(.ta-dropdown-item):not(.sdr-notif-item):not(.sdr-tree-link):not(.page-link):not(.sdr-area-pill):hover,
+.dark-mode a:not(.btn):not(.ta-nav-link):not(.ta-dropdown-item):not(.sdr-notif-item):not(.sdr-tree-link):not(.page-link):not(.sdr-area-pill):hover {
+  color: #b4c6ff;
+}
+
+[data-theme="dark"] .ta-badge-brand,
+[data-bs-theme="dark"] .ta-badge-brand,
+.dark-mode .ta-badge-brand {
+  color: #93c5fd;
+}
+
+[data-theme="dark"] .btn-outline-primary,
+[data-bs-theme="dark"] .btn-outline-primary,
+.dark-mode .btn-outline-primary {
+  color: #8fa8ff;
+  border-color: #7592FF;
+}
+
+[data-theme="dark"] .btn-outline-primary:hover,
+[data-theme="dark"] .btn-outline-primary:focus,
+[data-bs-theme="dark"] .btn-outline-primary:hover,
+[data-bs-theme="dark"] .btn-outline-primary:focus,
+.dark-mode .btn-outline-primary:hover,
+.dark-mode .btn-outline-primary:focus {
+  background-color: rgba(70, 95, 255, 0.22);
+  border-color: #8fa8ff;
+  color: #dbeafe;
+}
+
+[data-theme="dark"] .ta-breadcrumb li a:hover,
+[data-bs-theme="dark"] .ta-breadcrumb li a:hover,
+.dark-mode .ta-breadcrumb li a:hover,
+[data-theme="dark"] .sdr-tree-link:hover .sdr-tree-icon,
+[data-bs-theme="dark"] .sdr-tree-link:hover .sdr-tree-icon,
+.dark-mode .sdr-tree-link:hover .sdr-tree-icon {
+  color: #93c5fd;
 }

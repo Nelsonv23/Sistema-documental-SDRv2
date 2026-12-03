@@ -159,12 +159,20 @@ class DocumentController extends Controller
 
         $response = $this->storage->streamResponse($document, inline: true);
         $response->headers->set('X-Frame-Options', 'SAMEORIGIN');
-        $response->headers->set('Content-Security-Policy', "frame-ancestors 'self'");
+
+        $isPdf = strtolower((string) $document->extension) === 'pdf';
+        $response->headers->set(
+            'Content-Security-Policy',
+            $isPdf
+                ? "frame-ancestors 'self'"
+                : "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'self'"
+        );
 
         if ($isInline || $isPptxPreview) {
             $disposition = (string) $response->headers->get('Content-Disposition');
             if ($disposition === '' || ! str_starts_with(strtolower($disposition), 'inline')) {
-                $response->headers->set('Content-Disposition', 'inline; filename="'.$document->name.'"');
+                $safeName = str_replace(['"', ';', "\r", "\n"], '', $document->name);
+                $response->headers->set('Content-Disposition', 'inline; filename="'.$safeName.'"');
             }
         }
 

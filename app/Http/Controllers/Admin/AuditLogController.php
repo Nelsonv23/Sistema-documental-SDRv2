@@ -102,14 +102,14 @@ class AuditLogController extends Controller
                         fputcsv($output, [
                             $log->id,
                             $log->created_at?->format('Y-m-d H:i:s') ?? '',
-                            $log->actor_name ?? 'Sistema',
-                            $log->actor_email ?? '',
-                            $log->actionLabel(),
-                            $log->action,
-                            $log->target_type ? class_basename($log->target_type) : '',
+                            AuditLog::sanitizeCsvCell($log->actor_name ?? 'Sistema'),
+                            AuditLog::sanitizeCsvCell($log->actor_email ?? ''),
+                            AuditLog::sanitizeCsvCell($log->actionLabel()),
+                            AuditLog::sanitizeCsvCell($log->action),
+                            AuditLog::sanitizeCsvCell($log->target_type ? class_basename($log->target_type) : ''),
                             $log->target_id ?? '',
-                            $this->formatContext($log),
-                            $log->ip_address ?? '',
+                            AuditLog::sanitizeCsvCell($this->formatContext($log)),
+                            AuditLog::sanitizeCsvCell($log->ip_address ?? ''),
                         ], ';', '"', '\\');
                     });
             }
@@ -154,7 +154,6 @@ class AuditLogController extends Controller
         $search = $filters['q'];
 
         return AuditLog::query()
-            ->with('actor')
             ->when($actionFilter !== '', fn (Builder $query) => $query->where('action', $actionFilter))
             ->when(! empty($actorId), fn (Builder $query) => $query->where('actor_id', (int) $actorId))
             ->when(! empty($dateFrom), fn (Builder $query) => $query->whereDate('created_at', '>=', (string) $dateFrom))

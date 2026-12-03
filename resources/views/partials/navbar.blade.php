@@ -20,7 +20,7 @@
         ? route('notifications.unread-count')
         : '';
     $initialUnreadCount = $currentUser
-        ? \App\Models\Notification::query()->where('user_id', $currentUser->id)->whereNull('read_at')->count()
+        ? app(\App\Services\NotificationService::class)->unreadCountForUser($currentUser)
         : 0;
     $initialNotifications = $currentUser
         ? app(\App\Services\NotificationService::class)->presentRecentForUser($currentUser)
@@ -50,7 +50,7 @@
             <input id="ta-global-search"
                    type="search"
                    name="q"
-                   value="{{ request()->routeIs('documents.search') ? request('q') : '' }}"
+                   value="{{ request()->routeIs('documents.search') || request()->is('documents/search') ? request('q') : '' }}"
                    class="ta-search-box__input"
                    placeholder="Buscar documentos o códigos..."
                    aria-label="Buscar documentos">
@@ -77,6 +77,7 @@
                     class="ta-circle-btn"
                     id="notificationDropdown"
                     data-bs-toggle="dropdown"
+                    data-bs-auto-close="outside"
                     aria-expanded="false"
                     aria-label="Notificaciones">
                 <i data-lucide="bell" class="ta-icon"></i>

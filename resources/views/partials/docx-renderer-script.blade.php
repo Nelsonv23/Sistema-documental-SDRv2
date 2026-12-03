@@ -52,21 +52,53 @@
                 function sanitizeDocxHtml(rawHtml) {
                     const parser = new DOMParser();
                     const parsed = parser.parseFromString(rawHtml, 'text/html');
-                    const blockedTags = ['script', 'style', 'iframe', 'object', 'embed', 'link', 'meta'];
+                    const allowedTags = new Set([
+                        'p', 'br', 'strong', 'b', 'em', 'i', 'u', 's', 'del', 'sub', 'sup',
+                        'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li',
+                        'table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td',
+                        'blockquote', 'pre', 'code', 'a', 'img', 'span', 'div', 'hr',
+                    ]);
+                    const allowedAttrs = {
+                        a: new Set(['href', 'title', 'target', 'rel']),
+                        img: new Set(['src', 'alt', 'title']),
+                        th: new Set(['colspan', 'rowspan']),
+                        td: new Set(['colspan', 'rowspan']),
+                    };
 
-                    for (const tag of blockedTags) {
-                        parsed.querySelectorAll(tag).forEach((el) => el.remove());
-                    }
+                    const cleanTree = (root) => {
+                        for (const el of Array.from(root.querySelectorAll('*')).reverse()) {
+                            const tag = el.tagName.toLowerCase();
+                            if (!allowedTags.has(tag)) {
+                                el.remove();
+                                continue;
+                            }
 
-                    parsed.querySelectorAll('*').forEach((el) => {
-                        for (const attr of Array.from(el.attributes)) {
-                            const name = attr.name.toLowerCase();
-                            const value = attr.value.trim().toLowerCase();
-                            if (name.startsWith('on') || ((name === 'href' || name === 'src') && value.startsWith('javascript:'))) {
-                                el.removeAttribute(attr.name);
+                            const tagAttrs = allowedAttrs[tag] || new Set();
+                            for (const attr of Array.from(el.attributes)) {
+                                const name = attr.name.toLowerCase();
+                                if (!tagAttrs.has(name)) {
+                                    el.removeAttribute(attr.name);
+                                    continue;
+                                }
+
+                                const normalizedVal = attr.value.replace(/[\u0000-\u0020]+/g, '').toLowerCase();
+                                if (name === 'href') {
+                                    if (!normalizedVal.startsWith('http://') && !normalizedVal.startsWith('https://') && !normalizedVal.startsWith('#')) {
+                                        el.removeAttribute(attr.name);
+                                    } else if (tag === 'a') {
+                                        el.setAttribute('rel', 'noopener noreferrer');
+                                    }
+                                } else if (name === 'src') {
+                                    const safeDataImg = /^data:image\/(png|jpeg|jpg|gif|webp);base64,/i.test(normalizedVal);
+                                    if (!safeDataImg && !normalizedVal.startsWith('http://') && !normalizedVal.startsWith('https://')) {
+                                        el.removeAttribute(attr.name);
+                                    }
+                                }
                             }
                         }
-                    });
+                    };
+
+                    cleanTree(parsed.body);
 
                     return parsed.body.innerHTML;
                 }

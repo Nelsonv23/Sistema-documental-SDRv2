@@ -91,15 +91,15 @@ class ArchiveOldAuditLogs extends Command
                             $log->id,
                             $log->created_at?->format('Y-m-d H:i:s') ?? '',
                             $log->actor_id ?? '',
-                            $log->actor_name ?? '',
-                            $log->actor_email ?? '',
-                            $log->action,
-                            $log->target_type ?? '',
+                            AuditLog::sanitizeCsvCell($log->actor_name ?? ''),
+                            AuditLog::sanitizeCsvCell($log->actor_email ?? ''),
+                            AuditLog::sanitizeCsvCell($log->action),
+                            AuditLog::sanitizeCsvCell($log->target_type ?? ''),
                             $log->target_id ?? '',
-                            $log->target_label ?? '',
-                            $metadataJson,
-                            $log->ip_address ?? '',
-                            $log->user_agent ?? '',
+                            AuditLog::sanitizeCsvCell($log->target_label ?? ''),
+                            AuditLog::sanitizeCsvCell($metadataJson),
+                            AuditLog::sanitizeCsvCell($log->ip_address ?? ''),
+                            AuditLog::sanitizeCsvCell($log->user_agent ?? ''),
                         ], ';', '"', '\\');
                     }
                 });

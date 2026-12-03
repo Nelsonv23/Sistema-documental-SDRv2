@@ -14,7 +14,7 @@
     @if (! $currentFolder)
         <li class="active" aria-current="page">Explorador</li>
     @else
-        <li><a href="{{ route('home') }}">Explorador</a></li>
+        <li><a href="{{ route('folders.index') }}">Explorador</a></li>
         @foreach ($breadcrumbs as $crumb)
             <li><i data-lucide="chevron-right" class="ta-icon-xs"></i></li>
             @if ($loop->last)
@@ -164,7 +164,7 @@
                 <form method="GET" action="{{ route('documents.search') }}" class="d-flex gap-2">
                     <input type="hidden" name="folder_id" value="{{ $currentFolder->id }}">
                     <input type="text" name="q" class="form-control form-control-sm" placeholder="Buscar en esta carpeta..." style="width: 220px;">
-                    <button type="submit" class="btn btn-sm btn-outline-secondary">
+                    <button type="submit" class="btn btn-sm btn-outline-secondary" aria-label="Buscar en esta carpeta" title="Buscar">
                         <i data-lucide="search" class="ta-icon-xs"></i>
                     </button>
                 </form>

@@ -934,9 +934,38 @@ class DocumentExplorerTest extends TestCase
         $this->actingAs($colaborador)
             ->get(route('folders.show', $leyFolder))
             ->assertOk()
+            ->assertSee('<a href="'.route('folders.index').'">Explorador</a>', false)
             ->assertSee('sdr-area-switcher', false)
             ->assertSee('Área: Seguridad')
             ->assertSee('Área: Operaciones')
             ->assertDontSee('Área: Dirección Confidencial');
+    }
+
+    public function test_mime_spoofed_inline_preview_forces_safe_content_type_and_csp(): void
+    {
+        Storage::fake('local');
+
+        $admin = $this->createUserWithRole('Administrador');
+        $folder = Folder::create(['name' => 'Seguridad Preview']);
+
+        $fakeTxtHtml = UploadedFile::fake()->createWithContent('payload.txt', '<html><script>alert(1)</script></html>');
+        $this->actingAs($admin)->postJson(route('documents.store', $folder), ['file' => $fakeTxtHtml])->assertCreated();
+        $txtDoc = Document::where('name', 'payload.txt')->firstOrFail();
+        $txtDoc->currentVersion->forceFill(['mime_type' => 'text/html; charset=utf-8'])->save();
+
+        $txtRes = $this->actingAs($admin)->get(route('documents.preview', $txtDoc))->assertOk();
+        $this->assertSame('text/plain; charset=UTF-8', $txtRes->headers->get('Content-Type'));
+        $this->assertSame('nosniff', $txtRes->headers->get('X-Content-Type-Options'));
+        $this->assertStringContainsString("default-src 'none'", (string) $txtRes->headers->get('Content-Security-Policy'));
+
+        $fakePdfHtml = UploadedFile::fake()->createWithContent('trampa.pdf', '<html><body>xss</body></html>');
+        $this->actingAs($admin)->postJson(route('documents.store', $folder), ['file' => $fakePdfHtml])->assertCreated();
+        $pdfDoc = Document::where('name', 'trampa.pdf')->firstOrFail();
+        $pdfDoc->currentVersion->forceFill(['mime_type' => 'text/html'])->save();
+
+        $pdfRes = $this->actingAs($admin)->get(route('documents.preview', $pdfDoc))->assertOk();
+        $this->assertSame('application/pdf', $pdfRes->headers->get('Content-Type'));
+        $this->assertSame('SAMEORIGIN', $pdfRes->headers->get('X-Frame-Options'));
+        $this->assertSame("frame-ancestors 'self'", $pdfRes->headers->get('Content-Security-Policy'));
     }
 }

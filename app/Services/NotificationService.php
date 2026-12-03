@@ -10,15 +10,33 @@ use Illuminate\Support\Collection;
 
 class NotificationService
 {
+    /**
+     * @var array<int, array<int, int>>
+     */
+    private array $hiddenIdsCache = [];
+
+    /**
+     * @var array<int, int>
+     */
+    private array $unreadCountCache = [];
+
     public function __construct(
         private readonly FolderPermissionService $permissions,
     ) {}
+
+    public function flushCache(): void
+    {
+        $this->hiddenIdsCache = [];
+        $this->unreadCountCache = [];
+    }
 
     /**
      * Elimina todas las notificaciones cuyo payload JSON referencia al documento indicado.
      */
     public function deleteForDocument(int $documentId): int
     {
+        $this->flushCache();
+
         return Notification::query()
             ->where(function (Builder $query) use ($documentId): void {
                 $query->where('data->document_id', $documentId)
@@ -32,6 +50,8 @@ class NotificationService
      */
     public function deleteDocumentLinkedNotifications(): int
     {
+        $this->flushCache();
+
         return Notification::query()
             ->where(function (Builder $query): void {
                 $query->whereNotNull('data->document_id')
@@ -41,14 +61,99 @@ class NotificationService
     }
 
     /**
-     * Obtiene las últimas notificaciones para la campana del topbar con estado de disponibilidad.
+     * IDs de notificaciones que apuntan a documentos activos en carpetas bloqueadas por DENY o sin permiso.
+     * Se ocultan completamente para no filtrar nombres de documentos restringidos.
+     *
+     * @return array<int, int>
+     */
+    public function hiddenNotificationIdsForUser(User $user): array
+    {
+        $userId = (int) $user->id;
+        if (isset($this->hiddenIdsCache[$userId])) {
+            return $this->hiddenIdsCache[$userId];
+        }
+
+        if ($user->hasRole('Administrador')) {
+            return $this->hiddenIdsCache[$userId] = [];
+        }
+
+        $items = Notification::query()
+            ->where('user_id', $userId)
+            ->get(['id', 'data']);
+
+        if ($items->isEmpty()) {
+            return $this->hiddenIdsCache[$userId] = [];
+        }
+
+        $docIdByNotifId = [];
+        $docIds = [];
+        foreach ($items as $item) {
+            $docId = $this->extractDocumentId($item);
+            if ($docId !== null) {
+                $docIdByNotifId[(int) $item->id] = $docId;
+                $docIds[$docId] = true;
+            }
+        }
+
+        if ($docIds === []) {
+            return $this->hiddenIdsCache[$userId] = [];
+        }
+
+        $activeDocs = Document::query()
+            ->active()
+            ->whereIn('id', array_keys($docIds))
+            ->pluck('folder_id', 'id');
+
+        if ($activeDocs->isEmpty()) {
+            return $this->hiddenIdsCache[$userId] = [];
+        }
+
+        $accessibleFolderSet = array_flip($this->permissions->accessibleFolderIds($user));
+        $hidden = [];
+
+        foreach ($docIdByNotifId as $notifId => $docId) {
+            if (! $activeDocs->has($docId)) {
+                continue;
+            }
+
+            $folderId = (int) $activeDocs->get($docId);
+            if (! isset($accessibleFolderSet[$folderId])) {
+                $hidden[] = $notifId;
+            }
+        }
+
+        return $this->hiddenIdsCache[$userId] = $hidden;
+    }
+
+    public function visibleQueryForUser(User $user): Builder
+    {
+        $hiddenIds = $this->hiddenNotificationIdsForUser($user);
+
+        return Notification::query()
+            ->where('user_id', $user->id)
+            ->when($hiddenIds !== [], static fn (Builder $query) => $query->whereNotIn('id', $hiddenIds));
+    }
+
+    public function unreadCountForUser(User $user): int
+    {
+        $userId = (int) $user->id;
+        if (isset($this->unreadCountCache[$userId])) {
+            return $this->unreadCountCache[$userId];
+        }
+
+        return $this->unreadCountCache[$userId] = $this->visibleQueryForUser($user)
+            ->whereNull('read_at')
+            ->count();
+    }
+
+    /**
+     * Obtiene las últimas notificaciones visibles para la campana del topbar con estado de disponibilidad.
      *
      * @return array<int, array<string, mixed>>
      */
     public function presentRecentForUser(User $user, int $limit = 5): array
     {
-        $items = Notification::query()
-            ->where('user_id', $user->id)
+        $items = $this->visibleQueryForUser($user)
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->limit($limit)

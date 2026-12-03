@@ -25,7 +25,7 @@
         </div>
         <div class="ta-card-body">
             <form method="GET" action="{{ route('admin.users.index') }}" class="row g-3 align-items-end">
-                <div class="col-md-5">
+                <div class="col-md-4">
                     <label for="q" class="form-label">Buscar usuario</label>
                     <input id="q"
                            type="text"
@@ -56,7 +56,7 @@
                     </select>
                 </div>
 
-                <div class="col-md-2 d-flex gap-2">
+                <div class="col-md-3 d-flex gap-2">
                     <button type="submit" class="btn btn-primary w-100">
                         <i data-lucide="search" class="ta-icon-sm"></i>
                         <span>Filtrar</span>

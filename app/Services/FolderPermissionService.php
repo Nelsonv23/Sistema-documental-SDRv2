@@ -12,6 +12,16 @@ use Spatie\Permission\Models\Role;
 
 class FolderPermissionService
 {
+    /**
+     * @var array<string, array<int, int>>
+     */
+    private array $accessibleIdsCache = [];
+
+    public function flushCache(): void
+    {
+        $this->accessibleIdsCache = [];
+    }
+
     public function canAccess(User $user, Folder $folder): bool
     {
         if ($user->is_active === false) {
@@ -20,6 +30,10 @@ class FolderPermissionService
 
         if ($user->hasRole('Administrador')) {
             return true;
+        }
+
+        if ($folder->exists) {
+            return in_array((int) $folder->id, $this->accessibleFolderIds($user), true);
         }
 
         $ancestorIds = $this->extractAncestorIds($folder);
@@ -46,15 +60,21 @@ class FolderPermissionService
             return [];
         }
 
+        $roleIds = $this->resolveUserRoleIds($user);
+        sort($roleIds);
+        $cacheKey = $user->id.':'.implode(',', $roleIds);
+
+        if (isset($this->accessibleIdsCache[$cacheKey])) {
+            return $this->accessibleIdsCache[$cacheKey];
+        }
+
         if ($user->hasRole('Administrador')) {
-            return Folder::query()
+            return $this->accessibleIdsCache[$cacheKey] = Folder::query()
                 ->orderBy('id')
                 ->pluck('id')
                 ->map(fn ($id): int => (int) $id)
                 ->all();
         }
-
-        $roleIds = $this->resolveUserRoleIds($user);
 
         $rules = FolderPermission::query()
             ->join('folders', 'folders.id', '=', 'folder_permissions.folder_id')
@@ -75,7 +95,7 @@ class FolderPermissionService
             ->all();
 
         if ($allowPaths === []) {
-            return [];
+            return $this->accessibleIdsCache[$cacheKey] = [];
         }
 
         $denyPaths = $rules
@@ -86,7 +106,7 @@ class FolderPermissionService
             ->values()
             ->all();
 
-        return Folder::query()
+        return $this->accessibleIdsCache[$cacheKey] = Folder::query()
             ->where(function (Builder $query) use ($allowPaths): void {
                 foreach ($allowPaths as $allowPath) {
                     $query->orWhere('path', 'like', $allowPath.'%');
@@ -117,11 +137,15 @@ class FolderPermissionService
     {
         [$subjectType, $subjectId] = $this->resolveSubject($subject);
 
-        return FolderPermission::query()
+        $deleted = FolderPermission::query()
             ->where('folder_id', $folder->id)
             ->where('subject_type', $subjectType)
             ->where('subject_id', $subjectId)
             ->delete();
+
+        $this->flushCache();
+
+        return $deleted;
     }
 
     /**
@@ -263,6 +287,84 @@ class FolderPermissionService
         $ancestorIds = $this->extractAncestorIds($folder);
 
         return (int) ($ancestorIds[0] ?? $folder->id);
+    }
+
+    /**
+     * Determina en lote qué usuarios activos pueden acceder a una carpeta respetando DENY absoluto.
+     *
+     * @param  Collection<int, User>  $candidates
+     * @return Collection<int, User>
+     */
+    public function filterUsersWithAccess(Collection $candidates, Folder $folder): Collection
+    {
+        if ($candidates->isEmpty()) {
+            return collect();
+        }
+
+        $ancestorIds = $this->extractAncestorIds($folder);
+        $rules = FolderPermission::query()
+            ->whereIn('folder_id', $ancestorIds)
+            ->get(['subject_type', 'subject_id', 'access']);
+
+        $deniedUserIds = [];
+        $allowedUserIds = [];
+        $deniedRoleIds = [];
+        $allowedRoleIds = [];
+
+        foreach ($rules as $rule) {
+            $subjectId = (int) $rule->subject_id;
+            if ($rule->subject_type === FolderPermission::SUBJECT_USER) {
+                if ($rule->access === FolderPermission::ACCESS_DENY) {
+                    $deniedUserIds[$subjectId] = true;
+                } elseif ($rule->access === FolderPermission::ACCESS_ALLOW) {
+                    $allowedUserIds[$subjectId] = true;
+                }
+            } elseif ($rule->subject_type === FolderPermission::SUBJECT_ROLE) {
+                if ($rule->access === FolderPermission::ACCESS_DENY) {
+                    $deniedRoleIds[$subjectId] = true;
+                } elseif ($rule->access === FolderPermission::ACCESS_ALLOW) {
+                    $allowedRoleIds[$subjectId] = true;
+                }
+            }
+        }
+
+        return $candidates->filter(function (User $candidate) use (
+            $deniedUserIds,
+            $allowedUserIds,
+            $deniedRoleIds,
+            $allowedRoleIds
+        ): bool {
+            if ($candidate->is_active === false) {
+                return false;
+            }
+
+            if ($candidate->hasRole('Administrador')) {
+                return true;
+            }
+
+            if (isset($deniedUserIds[(int) $candidate->id])) {
+                return false;
+            }
+
+            $roleIds = $this->resolveUserRoleIds($candidate);
+            foreach ($roleIds as $roleId) {
+                if (isset($deniedRoleIds[$roleId])) {
+                    return false;
+                }
+            }
+
+            if (isset($allowedUserIds[(int) $candidate->id])) {
+                return true;
+            }
+
+            foreach ($roleIds as $roleId) {
+                if (isset($allowedRoleIds[$roleId])) {
+                    return true;
+                }
+            }
+
+            return false;
+        })->values();
     }
 
     private function setAccess(Folder $folder, User|Role|string $subject, string $access, ?User $actor = null): FolderPermission

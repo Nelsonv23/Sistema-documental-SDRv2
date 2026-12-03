@@ -5,7 +5,7 @@
     $profileHref = \Illuminate\Support\Facades\Route::has('profile.edit') ? route('profile.edit') : '#';
     $notificationsHref = \Illuminate\Support\Facades\Route::has('notifications.index') ? route('notifications.index') : '#';
     $unreadNotificationsCount = $unreadNotificationsCount ?? (auth()->check()
-        ? \App\Models\Notification::query()->where('user_id', auth()->id())->whereNull('read_at')->count()
+        ? app(\App\Services\NotificationService::class)->unreadCountForUser(auth()->user())
         : 0);
     $usersHref = \Illuminate\Support\Facades\Route::has('admin.users.index') ? route('admin.users.index') : '#';
     $trashHref = \Illuminate\Support\Facades\Route::has('admin.trash.index') ? route('admin.trash.index') : '#';
@@ -13,7 +13,7 @@
 @endphp
 
 <aside class="ta-sidebar" :class="{ 'is-open': mobileSidebarOpen }" aria-label="Menú principal">
-    <div class="ta-sidebar-header" style="display: flex; justify-content: flex-start; align-items: center; padding: 0; height: auto; min-height: 100px;">
+    <div class="ta-sidebar-header" style="display: flex; align-items: center; padding: 0; height: auto; min-height: 100px;">
         <a class="ta-brand-link" href="{{ $dashboardHref }}" style="display: flex; justify-content: flex-start; align-items: center; width: 100%; max-width: 100%; padding: 0; margin: 0;" title="SDR v2">
             <img src="{{ asset('images/brand/logo-version-azul.png') }}"
                  alt="SDR Servicios"
@@ -43,7 +43,7 @@
             <span class="ta-nav-link-text">Explorador</span>
         </a>
 
-        <a class="ta-nav-link {{ request()->routeIs('documents.search') ? 'active' : '' }}"
+        <a class="ta-nav-link {{ request()->routeIs('documents.search') || request()->is('documents/search') ? 'active' : '' }}"
            href="{{ $searchHref }}"
            title="Buscar documentos">
             <i data-lucide="search" class="ta-icon"></i>

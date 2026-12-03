@@ -124,7 +124,7 @@
                     <input id="date_to" type="date" name="date_to" value="{{ $filters['date_to'] }}" class="form-control">
                 </div>
 
-                <div class="col-md-3">
+                <div class="col-md-2 col-lg-3">
                     <input type="hidden" name="include_subfolders" value="0">
                     <div class="form-check pb-2">
                         <input id="include_subfolders"
@@ -139,7 +139,7 @@
                     </div>
                 </div>
 
-                <div class="col-md-3 d-flex gap-2">
+                <div class="col-md-4 col-lg-3 d-flex flex-wrap flex-sm-nowrap gap-2">
                     <button type="submit" class="btn btn-primary w-100">
                         <i data-lucide="search" class="ta-icon-sm"></i>
                         <span>Buscar</span>

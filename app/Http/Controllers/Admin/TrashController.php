@@ -5,7 +5,9 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Document;
 use App\Models\Notification;
+use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\FolderPermissionService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -15,6 +17,7 @@ class TrashController extends Controller
 {
     public function __construct(
         private readonly AuditLogger $audit,
+        private readonly FolderPermissionService $permissions,
     ) {}
 
     public function index(): View
@@ -52,17 +55,29 @@ class TrashController extends Controller
         ], $request->user());
 
         if ($document->created_by && (int) $document->created_by !== (int) $request->user()->id) {
-            Notification::create([
-                'user_id' => $document->created_by,
-                'type' => 'document.restored',
-                'title' => 'Documento restaurado',
-                'body' => "El administrador {$request->user()->name} restauró el documento \"{$document->name}\".",
-                'data' => [
-                    'document_id' => $document->id,
-                    'folder_id' => $document->folder_id,
-                    'url' => route('documents.show', $document),
-                ],
-            ]);
+            $document->loadMissing('folder');
+            $creator = User::query()
+                ->active()
+                ->with('roles')
+                ->find($document->created_by);
+
+            if (
+                $creator !== null
+                && $document->folder !== null
+                && $this->permissions->canAccess($creator, $document->folder)
+            ) {
+                Notification::create([
+                    'user_id' => $creator->id,
+                    'type' => 'document.restored',
+                    'title' => 'Documento restaurado',
+                    'body' => "El administrador {$request->user()->name} restauró el documento \"{$document->name}\".",
+                    'data' => [
+                        'document_id' => $document->id,
+                        'folder_id' => $document->folder_id,
+                        'url' => route('documents.show', $document),
+                    ],
+                ]);
+            }
         }
 
         return redirect()

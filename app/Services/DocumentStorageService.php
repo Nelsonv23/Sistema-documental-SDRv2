@@ -173,7 +173,14 @@ class DocumentStorageService
 
         $sha256 = hash_file('sha256', $realPath) ?: null;
         $size = (int) ($file->getSize() ?: filesize($realPath));
-        $mimeType = $file->getMimeType() ?: $file->getClientMimeType() ?: 'application/octet-stream';
+
+        try {
+            $detectedMime = $file->getMimeType();
+        } catch (Throwable) {
+            $detectedMime = null;
+        }
+
+        $mimeType = $detectedMime ?: $file->getClientMimeType() ?: 'application/octet-stream';
         $storageKey = self::DIRECTORY.'/'.Str::uuid()->toString();
 
         $stream = fopen($realPath, 'rb');
@@ -266,16 +273,14 @@ class DocumentStorageService
         }
 
         if ($inline && ($this->isPreviewable($document->extension) || $this->isPptx($document->extension))) {
-            $mimeType = $version->mime_type ?: 'application/octet-stream';
-            if (strtolower((string) $document->extension) === 'txt' && ! str_contains(strtolower($mimeType), 'charset=')) {
-                $mimeType = 'text/plain; charset=UTF-8';
-            }
+            $safeInlineMime = $this->strictInlineMimeType($document->extension);
+            $safeName = str_replace(['"', ';'], '', $document->name);
 
             return Storage::disk($version->storage_disk)->response(
                 $version->storage_key,
-                $document->name,
+                $safeName,
                 [
-                    'Content-Type' => $mimeType,
+                    'Content-Type' => $safeInlineMime,
                     'X-Content-Type-Options' => 'nosniff',
                 ]
             );
@@ -283,8 +288,30 @@ class DocumentStorageService
 
         return Storage::disk($version->storage_disk)->download(
             $version->storage_key,
-            $document->name
+            str_replace(['"', ';'], '', $document->name),
+            [
+                'Content-Type' => $version->mime_type ?: 'application/octet-stream',
+                'X-Content-Type-Options' => 'nosniff',
+            ]
         );
+    }
+
+    /**
+     * Asigna un Content-Type estricto por extensión para evitar XSS almacenado vía MIME falsificado.
+     */
+    public function strictInlineMimeType(?string $extension): string
+    {
+        return match (strtolower((string) $extension)) {
+            'pdf' => 'application/pdf',
+            'txt' => 'text/plain; charset=UTF-8',
+            'jpg', 'jpeg' => 'image/jpeg',
+            'png' => 'image/png',
+            'gif' => 'image/gif',
+            'webp' => 'image/webp',
+            'pptx' => 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+            'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            default => 'application/octet-stream',
+        };
     }
 
     public function generateUniqueName(Folder $folder, string $filename): string

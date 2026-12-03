@@ -645,4 +645,92 @@ class AuditTrashCommentsNotificationsTest extends TestCase
             ->assertRedirect();
         $this->assertDatabaseMissing('notifications', ['id' => $staleTrashedNotif->id]);
     }
+
+    public function test_restoring_trashed_document_respects_deny_and_denies_active_notification_leak(): void
+    {
+        Storage::fake('local');
+
+        $admin = $this->createUserWithRole('Administrador', ['name' => 'Admin Auditoria']);
+        $colaborador = $this->createUserWithRole('Colaborador', ['name' => 'Colab Restringido']);
+
+        $folder = Folder::create(['name' => 'Confidencial', 'created_by' => $admin->id]);
+        $this->permissions->grantAccess($folder, $colaborador, $admin);
+
+        // 1. Documento restaurado tras aplicar DENY al creador NO debe notificar al creador bloqueado.
+        $upload1 = $this->actingAs($colaborador)->postJson(route('documents.store', $folder), [
+            'file' => UploadedFile::fake()->create('Planilla_Restaurar.pdf', 12, 'application/pdf'),
+        ])->assertCreated();
+        $restoredDoc = Document::findOrFail($upload1->json('id'));
+
+        $this->actingAs($admin)->delete(route('documents.destroy', $restoredDoc))->assertRedirect();
+        $this->permissions->denyAccess($folder, $colaborador, $admin);
+
+        $this->actingAs($admin)->post(route('admin.trash.restore', $restoredDoc))->assertRedirect();
+        $this->assertSame(0, Notification::where('user_id', $colaborador->id)->count());
+
+        // 2. Si existía una notificación previa sobre documento activo cuya carpeta ahora tiene DENY,
+        // debe ocultarse completamente en campana, bandeja y contadores sin filtrar el nombre del archivo.
+        $this->permissions->revokeAccess($folder, $colaborador);
+        $this->permissions->grantAccess($folder, $colaborador, $admin);
+
+        $upload2 = $this->actingAs($admin)->postJson(route('documents.store', $folder), [
+            'file' => UploadedFile::fake()->create('Nomina_Privada_2026.pdf', 12, 'application/pdf'),
+        ])->assertCreated();
+        $activeSecretDoc = Document::findOrFail($upload2->json('id'));
+
+        $this->actingAs($admin)
+            ->post(route('comments.store', $activeSecretDoc), ['body' => 'Revisar confidencial'])
+            ->assertRedirect();
+
+        $this->assertSame(1, Notification::where('user_id', $colaborador->id)->count());
+        $notif = Notification::where('user_id', $colaborador->id)->firstOrFail();
+
+        $this->permissions->denyAccess($folder, $colaborador, $admin);
+
+        $this->actingAs($colaborador)
+            ->getJson(route('notifications.unread-count'))
+            ->assertOk()
+            ->assertJsonPath('unread_count', 0)
+            ->assertJsonCount(0, 'notifications');
+
+        $this->actingAs($colaborador)
+            ->get(route('notifications.index'))
+            ->assertOk()
+            ->assertSee('0 avisos')
+            ->assertDontSee('Nomina_Privada_2026.pdf');
+
+        $this->actingAs($colaborador)
+            ->get(route('notifications.open', $notif))
+            ->assertRedirect(route('notifications.index'))
+            ->assertSessionHas('error');
+    }
+
+    public function test_csv_export_neutralizes_formula_injection(): void
+    {
+        $admin = $this->createUserWithRole('Administrador', [
+            'name' => '=CMD|"/C calc"!A0',
+            'email' => 'csv-sec@sdr.local',
+        ]);
+
+        AuditLog::create([
+            'actor_id' => $admin->id,
+            'actor_name' => '=HYPERLINK("http://evil.example","Click")',
+            'actor_email' => '+1+1@evil.local',
+            'action' => 'document.viewed',
+            'target_type' => Document::class,
+            'target_id' => 777,
+            'target_label' => '@SUM(1+1)',
+            'ip_address' => '127.0.0.1',
+            'created_at' => now(),
+        ]);
+
+        $csvResponse = $this->actingAs($admin)
+            ->get(route('audit-logs.export', ['action' => 'document.viewed']))
+            ->assertOk();
+
+        $csv = $csvResponse->streamedContent();
+        $this->assertStringContainsString("'=HYPERLINK", $csv);
+        $this->assertStringContainsString("'+1+1@evil.local", $csv);
+        $this->assertStringContainsString("'@SUM(1+1)", $csv);
+    }
 }

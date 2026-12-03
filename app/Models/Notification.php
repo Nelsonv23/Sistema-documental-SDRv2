@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\NotificationService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -36,5 +37,15 @@ class Notification extends Model
     public function scopeUnread(Builder $query): Builder
     {
         return $query->whereNull('read_at');
+    }
+
+    protected static function booted(): void
+    {
+        $flush = static function (): void {
+            app(NotificationService::class)->flushCache();
+        };
+
+        static::saved($flush);
+        static::deleted($flush);
     }
 }

@@ -167,7 +167,16 @@ class ProfileController extends Controller
         $request->session()->save();
 
         if ($user->avatar_path && Storage::disk('local')->exists($user->avatar_path)) {
+            $ext = strtolower(pathinfo($user->avatar_path, PATHINFO_EXTENSION));
+            $mime = match ($ext) {
+                'jpg', 'jpeg' => 'image/jpeg',
+                'webp' => 'image/webp',
+                default => 'image/png',
+            };
+
             return Storage::disk('local')->response($user->avatar_path, null, [
+                'Content-Type' => $mime,
+                'X-Content-Type-Options' => 'nosniff',
                 'Cache-Control' => 'private, max-age=3600',
             ]);
         }

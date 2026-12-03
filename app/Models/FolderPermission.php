@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\FolderPermissionService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -50,5 +51,15 @@ class FolderPermission extends Model
     {
         return $query->where('subject_type', self::SUBJECT_USER)
             ->where('subject_id', $userId);
+    }
+
+    protected static function booted(): void
+    {
+        $flush = static function (): void {
+            app(FolderPermissionService::class)->flushCache();
+        };
+
+        static::saved($flush);
+        static::deleted($flush);
     }
 }

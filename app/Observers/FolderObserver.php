@@ -3,6 +3,7 @@
 namespace App\Observers;
 
 use App\Models\Folder;
+use App\Services\FolderPermissionService;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
@@ -15,6 +16,8 @@ class FolderObserver
 
             $folder->forceFill(['path' => $path])->saveQuietly();
         });
+
+        app(FolderPermissionService::class)->flushCache();
     }
 
     public function updating(Folder $folder): void
@@ -73,6 +76,13 @@ class FolderObserver
                 Folder::whereKey($descendant->id)->update(['path' => $updatedPath]);
             }
         });
+
+        app(FolderPermissionService::class)->flushCache();
+    }
+
+    public function deleted(Folder $folder): void
+    {
+        app(FolderPermissionService::class)->flushCache();
     }
 
     private function buildPath(Folder $folder): string
