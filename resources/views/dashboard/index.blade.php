@@ -351,7 +351,7 @@
                         <h2 class="ta-card-title">Distribución por formato</h2>
                         <p class="ta-card-subtitle">Documentos activos en tus carpetas autorizadas.</p>
                     </div>
-                    <span class="ta-badge ta-badge-neutral">{{ $formatDistribution['total'] }} total</span>
+                    <span class="ta-badge ta-badge-neutral">{{ $formatDistribution['total'] === 1 ? '1 documento' : $formatDistribution['total'] . ' documentos' }}</span>
                 </div>
                 <div class="ta-card-body">
                     @if ($formatDistribution['total'] === 0)
@@ -390,9 +390,7 @@
                                             <span class="{{ $item['class'] }}" style="width: 10px; height: 10px; border-radius: 3px; background-color: {{ $item['color'] }}; display: inline-block;"></span>
                                             <span>{{ $item['label'] }}</span>
                                         </span>
-                                        <span style="color: var(--ta-text-muted);">
-                                            <strong style="color: var(--ta-text-primary);">{{ $item['count'] }}</strong> ({{ $item['percent'] }}%)
-                                        </span>
+                                        <strong style="color: var(--ta-text-primary);">{{ $item['count'] }}</strong>
                                     </div>
                                     <div class="progress" style="height: 6px; border-radius: 999px; background-color: var(--sdr-surface-subtle);">
                                         <div class="progress-bar {{ $item['class'] }}"
