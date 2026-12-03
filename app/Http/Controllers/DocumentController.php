@@ -7,9 +7,12 @@ use App\Models\Document;
 use App\Models\Folder;
 use App\Services\AuditLogger;
 use App\Services\DocumentStorageService;
+use App\Services\FolderPermissionService;
+use App\Services\NotificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -18,10 +21,24 @@ class DocumentController extends Controller
     public function __construct(
         private readonly DocumentStorageService $storage,
         private readonly AuditLogger $audit,
+        private readonly FolderPermissionService $permissions,
+        private readonly NotificationService $notifications,
     ) {}
 
-    public function show(Request $request, Document $document): View
+    public function show(Request $request, Document $document): View|RedirectResponse
     {
+        $document->loadMissing('folder');
+
+        if ($document->folder !== null && ! $this->permissions->canAccess($request->user(), $document->folder)) {
+            abort(403);
+        }
+
+        if ($document->status !== Document::STATUS_ACTIVE || $document->deleted_at !== null) {
+            return redirect()
+                ->route('folders.index')
+                ->with('info', 'El documento asociado ya fue eliminado del repositorio.');
+        }
+
         $this->authorize('view', $document);
 
         $document->load([
@@ -173,15 +190,19 @@ class DocumentController extends Controller
     {
         $this->authorize('delete', $document);
 
-        $document->forceFill([
-            'status' => Document::STATUS_TRASHED,
-            'deleted_at' => now(),
-            'deleted_by' => $request->user()->id,
-        ])->save();
+        DB::transaction(function () use ($request, $document): void {
+            $document->forceFill([
+                'status' => Document::STATUS_TRASHED,
+                'deleted_at' => now(),
+                'deleted_by' => $request->user()->id,
+            ])->save();
 
-        $this->audit->log('document.deleted', $document, [
-            'folder_id' => $document->folder_id,
-        ], $request->user());
+            $this->notifications->deleteForDocument((int) $document->id);
+
+            $this->audit->log('document.deleted', $document, [
+                'folder_id' => $document->folder_id,
+            ], $request->user());
+        });
 
         return redirect()
             ->route('folders.show', $document->folder_id)

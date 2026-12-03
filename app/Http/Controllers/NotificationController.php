@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Notification;
+use App\Services\NotificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -10,9 +11,14 @@ use Illuminate\View\View;
 
 class NotificationController extends Controller
 {
+    public function __construct(
+        private readonly NotificationService $notificationService,
+    ) {}
+
     public function unreadCount(Request $request): JsonResponse
     {
-        $userId = (int) $request->user()->id;
+        $user = $request->user();
+        $userId = (int) $user->id;
 
         // Liberar bloqueo de sesión temprano en polling periódico.
         $request->session()->save();
@@ -22,22 +28,7 @@ class NotificationController extends Controller
             ->whereNull('read_at')
             ->count();
 
-        $recent = Notification::query()
-            ->where('user_id', $userId)
-            ->orderByDesc('created_at')
-            ->orderByDesc('id')
-            ->limit(5)
-            ->get(['id', 'type', 'title', 'body', 'data', 'read_at', 'created_at'])
-            ->map(static fn (Notification $notification): array => [
-                'id' => $notification->id,
-                'title' => $notification->title,
-                'body' => $notification->body,
-                'url' => $notification->data['url'] ?? route('notifications.index'),
-                'open_url' => route('notifications.open', $notification),
-                'is_unread' => $notification->read_at === null,
-                'time_ago' => $notification->created_at?->diffForHumans() ?? '',
-            ])
-            ->all();
+        $recent = $this->notificationService->presentRecentForUser($user);
 
         return response()->json([
             'unread_count' => $unreadCount,
@@ -47,7 +38,8 @@ class NotificationController extends Controller
 
     public function index(Request $request): View
     {
-        $userId = (int) $request->user()->id;
+        $user = $request->user();
+        $userId = (int) $user->id;
         $filter = $request->string('filter')->toString() === 'unread' ? 'unread' : 'all';
 
         $unreadCount = Notification::query()
@@ -67,8 +59,14 @@ class NotificationController extends Controller
             ->paginate(20)
             ->withQueryString();
 
+        $presentedNotifications = $this->notificationService->presentCollection(
+            $user,
+            $notifications->getCollection()
+        );
+
         return view('notifications.index', [
             'notifications' => $notifications,
+            'presentedNotifications' => $presentedNotifications,
             'filter' => $filter,
             'unreadCount' => $unreadCount,
             'totalCount' => $totalCount,
@@ -87,9 +85,17 @@ class NotificationController extends Controller
             ])->save();
         }
 
-        $targetUrl = $notification->data['url'] ?? route('notifications.index');
+        $resolved = $this->notificationService->resolveOpenTarget($request->user(), $notification);
 
-        return redirect()->to($targetUrl);
+        if (! $resolved['available']) {
+            $flashKey = $resolved['reason'] === 'forbidden' ? 'error' : 'info';
+
+            return redirect()
+                ->to($resolved['target_url'])
+                ->with($flashKey, $resolved['message']);
+        }
+
+        return redirect()->to($resolved['target_url']);
     }
 
     public function markRead(Request $request): RedirectResponse|JsonResponse
@@ -118,5 +124,16 @@ class NotificationController extends Controller
         }
 
         return back()->with('status', 'Notificaciones marcadas como leídas.');
+    }
+
+    public function destroy(Request $request, Notification $notification): RedirectResponse
+    {
+        if ((int) $notification->user_id !== (int) $request->user()->id) {
+            abort(403);
+        }
+
+        $notification->delete();
+
+        return back()->with('status', 'Notificación eliminada.');
     }
 }

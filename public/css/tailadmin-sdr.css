@@ -663,8 +663,13 @@ a:hover {
   transition: background-color 0.15s ease;
 }
 
-.sdr-notif-item:last-child {
+.sdr-notif-item:last-child,
+.sdr-notif-body > div:last-child .sdr-notif-item {
   border-bottom: 0;
+}
+
+.sdr-notif-item--unavailable:hover {
+  background-color: transparent;
 }
 
 .sdr-notif-item:hover {
@@ -1903,8 +1908,7 @@ input[type="file"].form-control::file-selector-button {
 
 /* ---------- Mi Perfil: Diseño 2 niveles & Gobernanza ---------- */
 .sdr-profile-shell {
-  max-width: 80rem;
-  margin-inline: auto;
+  width: 100%;
 }
 
 .sdr-profile-shell .ta-card {

@@ -18,7 +18,7 @@
         $areasCount = $authorizedAreas->count();
     @endphp
 
-    <div class="sdr-profile-shell d-flex flex-column gap-4">
+    <div class="sdr-profile-shell w-100 d-flex flex-column gap-4">
         {{-- Nivel 1: Identidad y Seguridad (12 columnas alineadas en altura en desktop) --}}
         <div class="row g-4 align-items-stretch">
             {{-- Columna Izquierda (7 cols): Información de la cuenta + Actualizar contraseña --}}

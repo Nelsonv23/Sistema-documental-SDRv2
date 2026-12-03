@@ -8,6 +8,7 @@ use App\Models\Comment;
 use App\Models\Document;
 use App\Models\Folder;
 use App\Models\FolderPermission;
+use App\Models\Notification;
 use App\Models\User;
 use App\Services\FolderPermissionService;
 use Database\Seeders\RolesAndPermissionsSeeder;
@@ -81,6 +82,17 @@ class ResetSgiStructureTest extends TestCase
             'body' => 'Comentario previo',
         ]);
 
+        Notification::create([
+            'user_id' => $colaborador->id,
+            'type' => 'comment.created',
+            'title' => 'Notificación previa',
+            'body' => 'Comentario en documento previo',
+            'data' => [
+                'document_id' => $oldDoc->id,
+                'url' => route('documents.show', $oldDoc).'#comments',
+            ],
+        ]);
+
         Storage::disk('local')->put('avatars/admin-avatar.png', 'avatar-bytes');
         Storage::disk('local')->assertExists($oldStorageKey);
 
@@ -95,6 +107,7 @@ class ResetSgiStructureTest extends TestCase
         Storage::disk('local')->assertExists('avatars/admin-avatar.png');
         $this->assertSame(0, Document::count());
         $this->assertSame(0, Comment::count());
+        $this->assertSame(0, Notification::count());
         $this->assertSame(0, FolderPermission::count());
         $this->assertDatabaseMissing('folders', ['name' => 'Temporal']);
 

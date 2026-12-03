@@ -61,15 +61,26 @@
             </div>
         @else
             <div>
-                @foreach ($notifications as $notification)
+                @foreach ($presentedNotifications as $entry)
+                    @php
+                        $notification = $entry['notification'];
+                        $isAvailable = $entry['is_available'];
+                        $unavailableLabel = $entry['unavailable_label'];
+                        $openUrl = $entry['open_url'];
+                    @endphp
                     <div class="p-4" style="border-bottom: 1px solid var(--sdr-border-color); {{ $notification->read_at === null ? 'background-color: var(--sdr-surface-subtle);' : '' }}">
                         <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
                             <div style="min-width: 0; flex: 1;">
-                                <div class="d-flex align-items-center gap-2">
+                                <div class="d-flex flex-wrap align-items-center gap-2">
                                     @if ($notification->read_at === null)
                                         <span class="sdr-notif-unread-dot" aria-hidden="true"></span>
                                     @endif
                                     <span class="fw-semibold" style="color: var(--ta-text-primary);">{{ $notification->title }}</span>
+                                    @if (! $isAvailable && $unavailableLabel)
+                                        <span class="ta-badge {{ $unavailableLabel === 'Documento eliminado' ? 'ta-badge-danger' : 'ta-badge-neutral' }}">
+                                            {{ $unavailableLabel }}
+                                        </span>
+                                    @endif
                                 </div>
                                 @if ($notification->body)
                                     <p class="small mb-1 mt-1" style="color: var(--ta-text-body);">{{ $notification->body }}</p>
@@ -79,11 +90,15 @@
                                 </div>
                             </div>
 
-                            <div class="d-flex gap-2 flex-shrink-0">
-                                @if (! empty($notification->data['url']))
-                                    <a href="{{ route('notifications.open', $notification) }}" class="btn btn-sm btn-outline-primary">
+                            <div class="d-flex flex-wrap gap-2 flex-shrink-0 align-items-center">
+                                @if ($isAvailable && $openUrl)
+                                    <a href="{{ $openUrl }}" class="btn btn-sm btn-outline-primary">
                                         Abrir
                                     </a>
+                                @elseif (! $isAvailable && $unavailableLabel)
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" disabled aria-disabled="true">
+                                        Abrir
+                                    </button>
                                 @endif
                                 @if ($notification->read_at === null)
                                     <form method="POST" action="{{ route('notifications.mark-read') }}">
@@ -94,6 +109,13 @@
                                         </button>
                                     </form>
                                 @endif
+                                <form method="POST" action="{{ route('notifications.destroy', $notification) }}">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button type="submit" class="btn btn-sm btn-outline-danger">
+                                        Eliminar
+                                    </button>
+                                </form>
                             </div>
                         </div>
                     </div>

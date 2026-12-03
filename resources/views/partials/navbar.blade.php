@@ -23,25 +23,7 @@
         ? \App\Models\Notification::query()->where('user_id', $currentUser->id)->whereNull('read_at')->count()
         : 0;
     $initialNotifications = $currentUser
-        ? \App\Models\Notification::query()
-            ->where('user_id', $currentUser->id)
-            ->orderByDesc('created_at')
-            ->orderByDesc('id')
-            ->limit(5)
-            ->get(['id', 'type', 'title', 'body', 'data', 'read_at', 'created_at'])
-            ->map(static fn (\App\Models\Notification $n): array => [
-                'id' => $n->id,
-                'title' => $n->title,
-                'body' => $n->body,
-                'url' => $n->data['url'] ?? route('notifications.index'),
-                'open_url' => \Illuminate\Support\Facades\Route::has('notifications.open')
-                    ? route('notifications.open', $n)
-                    : ($n->data['url'] ?? route('notifications.index')),
-                'is_unread' => $n->read_at === null,
-                'time_ago' => $n->created_at?->diffForHumans() ?? '',
-            ])
-            ->values()
-            ->all()
+        ? app(\App\Services\NotificationService::class)->presentRecentForUser($currentUser)
         : [];
 @endphp
 
@@ -137,19 +119,47 @@
                     </template>
 
                     <template x-for="item in notifications" :key="item.id">
-                        <a :href="item.open_url"
-                           class="sdr-notif-item"
-                           :class="{ 'sdr-notif-item--unread': item.is_unread }">
-                            <div class="sdr-notif-item-title">
-                                <span x-show="item.is_unread" class="sdr-notif-unread-dot" aria-hidden="true"></span>
-                                <span x-text="item.title"></span>
-                            </div>
-                            <p class="sdr-notif-item-desc" x-show="item.body" x-text="item.body"></p>
-                            <div class="sdr-notif-item-meta">
-                                <span class="sdr-notif-item-time" x-text="item.time_ago"></span>
-                                <span class="sdr-notif-item-action">Abrir →</span>
-                            </div>
-                        </a>
+                        <div>
+                            <template x-if="item.is_available !== false && item.open_url">
+                                <a :href="item.open_url"
+                                   class="sdr-notif-item"
+                                   :class="{ 'sdr-notif-item--unread': item.is_unread }">
+                                    <div class="sdr-notif-item-title">
+                                        <span x-show="item.is_unread" class="sdr-notif-unread-dot" aria-hidden="true"></span>
+                                        <span x-text="item.title"></span>
+                                    </div>
+                                    <p class="sdr-notif-item-desc" x-show="item.body" x-text="item.body"></p>
+                                    <div class="sdr-notif-item-meta">
+                                        <span class="sdr-notif-item-time" x-text="item.time_ago"></span>
+                                        <span class="sdr-notif-item-action">Abrir →</span>
+                                    </div>
+                                </a>
+                            </template>
+
+                            <template x-if="item.is_available === false || !item.open_url">
+                                <div class="sdr-notif-item sdr-notif-item--unavailable"
+                                     :class="{ 'sdr-notif-item--unread': item.is_unread }"
+                                     style="cursor: default;">
+                                    <div class="sdr-notif-item-title">
+                                        <span x-show="item.is_unread" class="sdr-notif-unread-dot" aria-hidden="true"></span>
+                                        <span x-text="item.title"></span>
+                                    </div>
+                                    <p class="sdr-notif-item-desc" x-show="item.body" x-text="item.body"></p>
+                                    <div class="sdr-notif-item-meta">
+                                        <span class="sdr-notif-item-time" x-text="item.time_ago"></span>
+                                        <span class="d-inline-flex align-items-center gap-2">
+                                            <span class="ta-badge ta-badge-neutral" x-text="item.unavailable_label || 'Documento eliminado'"></span>
+                                            <button type="button"
+                                                    x-show="item.is_unread"
+                                                    @click.stop="markSingleRead(item.id)"
+                                                    class="btn btn-link p-0 border-0 sdr-notif-mark-btn">
+                                                Marcar leída
+                                            </button>
+                                        </span>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
                     </template>
                 </div>
 
@@ -233,6 +243,35 @@
                                         ...item,
                                         is_unread: false,
                                     }));
+                                }
+                            } catch (_) {}
+                        },
+
+                        async markSingleRead(notificationId) {
+                            if (!this.markReadUrl || !notificationId) {
+                                return;
+                            }
+
+                            try {
+                                const response = await fetch(this.markReadUrl, {
+                                    method: 'POST',
+                                    headers: {
+                                        'Accept': 'application/json',
+                                        'Content-Type': 'application/json',
+                                        'X-CSRF-TOKEN': this.csrfToken,
+                                    },
+                                    credentials: 'same-origin',
+                                    body: JSON.stringify({ notification_id: notificationId }),
+                                });
+
+                                if (response.ok) {
+                                    const data = await response.json();
+                                    if (typeof data.unread_count === 'number') {
+                                        this.unreadCount = data.unread_count;
+                                    }
+                                    this.notifications = this.notifications.map((item) => (
+                                        item.id === notificationId ? { ...item, is_unread: false } : item
+                                    ));
                                 }
                             } catch (_) {}
                         },

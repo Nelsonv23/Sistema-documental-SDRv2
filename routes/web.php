@@ -36,7 +36,11 @@ Route::middleware(['auth', EnsureUserIsActive::class])->group(function () {
     Route::post('/folders/{folder}/documents', [DocumentController::class, 'store'])
         ->middleware('throttle:60,1')
         ->name('documents.store');
-    Route::get('/documents/{document}', [DocumentController::class, 'show'])->name('documents.show');
+    Route::get('/documents/{document}', [DocumentController::class, 'show'])
+        ->name('documents.show')
+        ->missing(fn () => redirect()
+            ->route('folders.index')
+            ->with('info', 'El documento asociado ya fue eliminado del repositorio.'));
     Route::get('/documents/{document}/preview', [DocumentController::class, 'preview'])->name('documents.preview');
     Route::get('/documents/{document}/download', [DocumentController::class, 'download'])->name('documents.download');
     Route::delete('/documents/{document}', [DocumentController::class, 'destroy'])->name('documents.destroy');
@@ -50,8 +54,15 @@ Route::middleware(['auth', EnsureUserIsActive::class])->group(function () {
     // Notificaciones
     Route::get('/notifications/unread-count', [NotificationController::class, 'unreadCount'])->name('notifications.unread-count');
     Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
-    Route::get('/notifications/{notification}/open', [NotificationController::class, 'open'])->name('notifications.open');
+    Route::get('/notifications/{notification}/open', [NotificationController::class, 'open'])
+        ->name('notifications.open')
+        ->missing(fn () => redirect()
+            ->route('notifications.index')
+            ->with('info', 'El documento asociado ya fue eliminado del repositorio.'));
     Route::post('/notifications/mark-read', [NotificationController::class, 'markRead'])->name('notifications.mark-read');
+    Route::delete('/notifications/{notification}', [NotificationController::class, 'destroy'])
+        ->name('notifications.destroy')
+        ->missing(fn () => redirect()->route('notifications.index'));
 
     // Mi Perfil
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');

@@ -47,7 +47,9 @@ class ProfileTest extends TestCase
             ->get(route('profile.edit'))
             ->assertOk()
             ->assertSee('perfil@sdr.local')
-            ->assertSee('Colaborador');
+            ->assertSee('Colaborador')
+            ->assertSee('sdr-profile-shell w-100', false)
+            ->assertDontSee('max-w-');
 
         $this->actingAs($user)
             ->patch(route('profile.update'), ['name' => 'Nombre Actualizado'])

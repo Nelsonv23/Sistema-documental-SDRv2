@@ -6,6 +6,7 @@ use App\Models\Folder;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\DocumentStorageService;
+use App\Services\NotificationService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -167,6 +168,7 @@ class ResetSgiStructureCommand extends Command
 
     public function __construct(
         private readonly AuditLogger $audit,
+        private readonly NotificationService $notifications,
     ) {
         parent::__construct();
     }
@@ -192,6 +194,8 @@ class ResetSgiStructureCommand extends Command
         $clearTables = function () use ($tablesToClear): void {
             Schema::disableForeignKeyConstraints();
             try {
+                $this->notifications->deleteDocumentLinkedNotifications();
+
                 foreach ($tablesToClear as $table) {
                     DB::table($table)->delete();
                 }

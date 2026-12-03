@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\NotificationService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -75,5 +76,12 @@ class Document extends Model
     public function scopeTrashed(Builder $query): Builder
     {
         return $query->where('status', self::STATUS_TRASHED);
+    }
+
+    protected static function booted(): void
+    {
+        static::deleting(function (Document $document): void {
+            app(NotificationService::class)->deleteForDocument((int) $document->id);
+        });
     }
 }

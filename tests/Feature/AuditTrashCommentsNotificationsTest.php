@@ -541,4 +541,108 @@ class AuditTrashCommentsNotificationsTest extends TestCase
             ->assertOk()
             ->assertJsonPath('unread_count', 0);
     }
+
+    public function test_document_deletion_cleans_notifications_and_stale_notifications_show_deleted_state_without_404(): void
+    {
+        Storage::fake('local');
+
+        $admin = $this->createUserWithRole('Administrador', ['name' => 'Admin Limpieza']);
+        $colaborador = $this->createUserWithRole('Colaborador', ['name' => 'Colab Limpieza']);
+
+        $folder = Folder::create(['name' => 'Operaciones', 'created_by' => $admin->id]);
+        $this->permissions->grantAccess($folder, $colaborador, $admin);
+
+        // Documento 1: se envía a papelera (soft-delete) y debe limpiar sus notificaciones vinculadas.
+        $upload1 = $this->actingAs($admin)->postJson(route('documents.store', $folder), [
+            'file' => UploadedFile::fake()->create('Guia_Operativa.pdf', 15, 'application/pdf'),
+        ])->assertCreated();
+        $trashedDoc = Document::findOrFail($upload1->json('id'));
+
+        $this->actingAs($admin)
+            ->post(route('comments.store', $trashedDoc), ['body' => 'Revisar sección 2'])
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('notifications', ['user_id' => $colaborador->id]);
+
+        $this->actingAs($admin)->delete(route('documents.destroy', $trashedDoc))->assertRedirect();
+        $this->assertSame(0, Notification::where('user_id', $colaborador->id)->count());
+
+        // Documento 2: se elimina permanentemente (forceDelete) y también limpia sus notificaciones.
+        $upload2 = $this->actingAs($admin)->postJson(route('documents.store', $folder), [
+            'file' => UploadedFile::fake()->create('Manual_Purgado.pdf', 15, 'application/pdf'),
+        ])->assertCreated();
+        $purgedDoc = Document::findOrFail($upload2->json('id'));
+
+        $this->actingAs($admin)
+            ->post(route('comments.store', $purgedDoc), ['body' => 'Versión temporal'])
+            ->assertRedirect();
+        $this->assertDatabaseHas('notifications', ['user_id' => $colaborador->id]);
+
+        $purgedDoc->forceDelete();
+        $this->assertSame(0, Notification::where('user_id', $colaborador->id)->count());
+
+        // Respaldo histórico: si existe una notificación antigua apuntando a un documento borrado o inexistente.
+        $staleMissingNotif = Notification::create([
+            'user_id' => $colaborador->id,
+            'type' => 'comment.created',
+            'title' => 'Comentario antiguo inexistente',
+            'body' => 'Aviso sobre archivo borrado',
+            'data' => [
+                'document_id' => 999999,
+                'url' => url('/documents/999999#comments'),
+            ],
+        ]);
+
+        $staleTrashedNotif = Notification::create([
+            'user_id' => $colaborador->id,
+            'type' => 'comment.created',
+            'title' => 'Comentario en documento en papelera',
+            'body' => 'Aviso sobre archivo en papelera',
+            'data' => [
+                'document_id' => $trashedDoc->id,
+                'url' => route('documents.show', $trashedDoc).'#comments',
+            ],
+        ]);
+
+        // Campana JSON marca ambos como no disponibles con etiqueta "Documento eliminado".
+        $this->actingAs($colaborador)
+            ->getJson(route('notifications.unread-count'))
+            ->assertOk()
+            ->assertJsonPath('unread_count', 2)
+            ->assertJsonPath('notifications.0.is_available', false)
+            ->assertJsonPath('notifications.0.unavailable_label', 'Documento eliminado')
+            ->assertJsonPath('notifications.0.open_url', null);
+
+        // Bandeja completa muestra "Documento eliminado", deshabilita Abrir (sin enlace activo) y permite marcar leída o eliminar.
+        $this->actingAs($colaborador)
+            ->get(route('notifications.index'))
+            ->assertOk()
+            ->assertSee('Documento eliminado')
+            ->assertSee('disabled aria-disabled="true"', false)
+            ->assertDontSee(route('notifications.open', $staleMissingNotif), false)
+            ->assertDontSee(route('notifications.open', $staleTrashedNotif), false)
+            ->assertSee(route('notifications.destroy', $staleMissingNotif), false);
+
+        // Abrir ruta directa de notificación o de documento eliminado redirige con flash informativo sin 404.
+        $this->actingAs($colaborador)
+            ->get(route('notifications.open', $staleMissingNotif))
+            ->assertRedirect(route('notifications.index'))
+            ->assertSessionHas('info', 'El documento asociado ya fue eliminado del repositorio.');
+
+        $this->actingAs($colaborador)
+            ->get(route('documents.show', 999999))
+            ->assertRedirect(route('folders.index'))
+            ->assertSessionHas('info', 'El documento asociado ya fue eliminado del repositorio.');
+
+        $this->actingAs($colaborador)
+            ->get(route('documents.show', $trashedDoc))
+            ->assertRedirect(route('folders.index'))
+            ->assertSessionHas('info', 'El documento asociado ya fue eliminado del repositorio.');
+
+        // Se puede eliminar la notificación histórica desde su endpoint dedicado.
+        $this->actingAs($colaborador)
+            ->delete(route('notifications.destroy', $staleTrashedNotif))
+            ->assertRedirect();
+        $this->assertDatabaseMissing('notifications', ['id' => $staleTrashedNotif->id]);
+    }
 }
