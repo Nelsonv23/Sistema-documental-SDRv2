@@ -968,4 +968,46 @@ class DocumentExplorerTest extends TestCase
         $this->assertSame('SAMEORIGIN', $pdfRes->headers->get('X-Frame-Options'));
         $this->assertSame("frame-ancestors 'self'", $pdfRes->headers->get('Content-Security-Policy'));
     }
+
+    public function test_explorer_show_renders_partial_auto_sync_targets_and_updates_counts_on_ajax_fetch(): void
+    {
+        Storage::fake('local');
+
+        $admin = $this->createUserWithRole('Administrador');
+        $folder = Folder::create(['name' => 'Sincronizacion Automatica', 'created_by' => $admin->id]);
+
+        // Estado inicial (0 documentos): targets listos, sin enlace manual "Actualizar lista" ni badge de árbol aún.
+        $initial = $this->actingAs($admin)
+            ->get(route('folders.show', $folder))
+            ->assertOk()
+            ->assertSee('id="sdr-kpi-documents-count"', false)
+            ->assertSee('id="sdr-folder-contents-card"', false)
+            ->assertSee('data-folder-id="'.$folder->id.'"', false)
+            ->assertSee('syncFolderView()', false)
+            ->assertSee("window.addEventListener('online'", false)
+            ->assertSee('Lista actualizada automáticamente')
+            ->assertSee('Reintentar sincronización')
+            ->assertDontSee('Actualizar lista')
+            ->assertSee('Ubicación vacía');
+
+        $this->assertStringNotContainsString('title="1 archivos activos"', $initial->getContent());
+
+        // Subir 2 archivos (simulando tanda de cola concurrente).
+        $this->actingAs($admin)->postJson(route('documents.store', $folder), [
+            'file' => UploadedFile::fake()->create('Procedimiento_01.pdf', 15, 'application/pdf'),
+        ])->assertCreated();
+        $this->actingAs($admin)->postJson(route('documents.store', $folder), [
+            'file' => UploadedFile::fake()->create('Registro_02.docx', 15, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'),
+        ])->assertCreated();
+
+        // Fetch XHR silencioso usado por syncFolderView() devuelve KPI, tabla y contador lateral actualizados.
+        $this->actingAs($admin)
+            ->get(route('folders.show', $folder), ['X-Requested-With' => 'XMLHttpRequest'])
+            ->assertOk()
+            ->assertSee('2 documentos')
+            ->assertSee('title="2 archivos activos"', false)
+            ->assertSee('Procedimiento_01.pdf')
+            ->assertSee('Registro_02.docx')
+            ->assertSee('js-sdr-preview-trigger', false);
+    }
 }

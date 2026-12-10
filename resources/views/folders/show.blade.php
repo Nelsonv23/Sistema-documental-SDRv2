@@ -111,7 +111,7 @@
                         <div class="small fw-medium" style="color: var(--ta-text-muted);">
                             {{ $currentFolder ? 'Documentos en carpeta' : 'Ubicación actual' }}
                         </div>
-                        <div class="mt-1 fw-semibold" style="font-size: 1.5rem; color: var(--ta-text-primary); line-height: 1.2;">
+                        <div id="sdr-kpi-documents-count" class="mt-1 fw-semibold" style="font-size: 1.5rem; color: var(--ta-text-primary); line-height: 1.2;">
                             {{ $currentFolder ? $documents->total() : 'Raíz' }}
                         </div>
                     </div>
@@ -152,10 +152,12 @@
     @if ($currentFolder && auth()->user()->can('create', [App\Models\Document::class, $currentFolder]))
         <div class="ta-card mb-4"
              x-data="sdrUploader({
+                 folderId: @js((int) $currentFolder->id),
                  checkUrl: @js(route('documents.check-duplicate', $currentFolder)),
                  uploadUrl: @js(route('documents.store', $currentFolder)),
                  csrfToken: @js(csrf_token())
-             })">
+             })"
+             x-init="init()">
             <div class="ta-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <div>
                     <h2 class="ta-card-title">Subir documentos</h2>
@@ -207,16 +209,30 @@
                                 (<span x-text="activeCount"></span> en progreso)
                             </span>
                         </div>
-                        <div class="d-flex gap-2">
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                                <span x-cloak
+                                    x-show="isSyncing"
+                                    class="small align-items-center gap-1"
+                                    style="display: inline-flex; color: var(--ta-text-muted);">
+                                <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                                <span>Sincronizando lista...</span>
+                            </span>
+                            <span x-cloak
+                                  x-show="!isSyncing && !pendingSync && syncStatus === 'synced'"
+                                  class="ta-badge ta-badge-success">
+                                <i data-lucide="check-circle-2" class="ta-icon-xs"></i>
+                                <span>Lista actualizada automáticamente</span>
+                            </span>
                             <button type="button"
-                                    x-show="completedCount > 0"
+                                    x-cloak
+                                    x-show="pendingSync && !isSyncing"
                                     class="btn btn-sm btn-outline-primary"
-                                    @click="window.location.reload()">
+                                    @click="syncFolderView()">
                                 <i data-lucide="refresh-cw" class="ta-icon-xs"></i>
-                                <span>Actualizar lista</span>
+                                <span>Reintentar sincronización</span>
                             </button>
                             <button type="button"
-                                    x-show="activeCount === 0"
+                                    x-show="activeCount === 0 && queuedCount === 0"
                                     class="btn btn-sm btn-outline-secondary"
                                     @click="clearFinished()">
                                 Limpiar completados
@@ -281,7 +297,7 @@
     @endif
 
     {{-- Tarjeta unificada del Explorador: Subcarpetas + Documentos --}}
-    <div class="ta-card">
+    <div id="sdr-folder-contents-card" class="ta-card">
         <div class="ta-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
             <div>
                 <h2 class="ta-card-title">Contenido de la carpeta</h2>
@@ -565,6 +581,27 @@ function sdrUploader(config) {
         items: [],
         maxConcurrent: 2,
         nextUid: 1,
+        isSyncing: false,
+        pendingSync: false,
+        syncStatus: 'idle',
+        onlineListenerBound: false,
+
+        init() {
+            if (this.onlineListenerBound) {
+                return;
+            }
+            this.onlineListenerBound = true;
+
+            window.addEventListener('online', () => {
+                if (this.pendingSync && !this.isSyncing) {
+                    this.syncFolderView();
+                }
+            });
+        },
+
+        get queuedCount() {
+            return this.items.filter((item) => item.status === 'queued').length;
+        },
 
         get activeCount() {
             return this.items.filter((item) => ['checking', 'uploading', 'retrying'].includes(item.status)).length;
@@ -572,6 +609,10 @@ function sdrUploader(config) {
 
         get completedCount() {
             return this.items.filter((item) => item.status === 'done').length;
+        },
+
+        get hasUnsyncedSuccess() {
+            return this.items.some((item) => item.status === 'done' && !item.synced);
         },
 
         handleFileSelect(event) {
@@ -587,6 +628,10 @@ function sdrUploader(config) {
         },
 
         enqueueFiles(files) {
+            if (files.length > 0 && !this.pendingSync) {
+                this.syncStatus = 'idle';
+            }
+
             for (const file of files) {
                 this.items.push({
                     uid: this.nextUid++,
@@ -598,6 +643,7 @@ function sdrUploader(config) {
                     retries: 0,
                     conflictStrategy: 'reject',
                     statusMessage: '',
+                    synced: false,
                 });
             }
             this.pumpQueue();
@@ -610,6 +656,110 @@ function sdrUploader(config) {
                     break;
                 }
                 this.processItem(nextItem);
+            }
+
+            this.maybeTriggerAutoSync();
+        },
+
+        maybeTriggerAutoSync() {
+            if (this.queuedCount === 0 && this.activeCount === 0 && this.hasUnsyncedSuccess && !this.isSyncing) {
+                this.syncFolderView();
+            }
+        },
+
+        async syncFolderView() {
+            if (this.isSyncing) {
+                return;
+            }
+
+            this.isSyncing = true;
+            const candidateUids = new Set(
+                this.items
+                    .filter((item) => item.status === 'done' && !item.synced)
+                    .map((item) => item.uid)
+            );
+
+            try {
+                const response = await fetch(window.location.href, {
+                    method: 'GET',
+                    headers: {
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'Accept': 'text/html',
+                    },
+                    credentials: 'same-origin',
+                    cache: 'no-store',
+                });
+
+                if (!response.ok) {
+                    throw new Error('Sync HTTP error');
+                }
+
+                const html = await response.text();
+                const parsed = new DOMParser().parseFromString(html, 'text/html');
+
+                const currentContents = document.getElementById('sdr-folder-contents-card');
+                const incomingContents = parsed.getElementById('sdr-folder-contents-card');
+
+                if (!currentContents || !incomingContents) {
+                    throw new Error('Missing expected folder contents container');
+                }
+
+                this.disposeTooltips(currentContents);
+                currentContents.innerHTML = incomingContents.innerHTML;
+
+                const currentKpiCount = document.getElementById('sdr-kpi-documents-count');
+                const incomingKpiCount = parsed.getElementById('sdr-kpi-documents-count');
+                if (currentKpiCount && incomingKpiCount) {
+                    currentKpiCount.textContent = incomingKpiCount.textContent;
+                }
+
+                const currentTreeLink = document.querySelector(`.sdr-tree-item[data-folder-id="${config.folderId}"] > .sdr-tree-row > .sdr-tree-link`);
+                const incomingTreeLink = parsed.querySelector(`.sdr-tree-item[data-folder-id="${config.folderId}"] > .sdr-tree-row > .sdr-tree-link`);
+                if (currentTreeLink && incomingTreeLink) {
+                    currentTreeLink.innerHTML = incomingTreeLink.innerHTML;
+                }
+
+                this.reinitializeDomBindings(currentContents);
+
+                for (const item of this.items) {
+                    if (candidateUids.has(item.uid) && item.status === 'done') {
+                        item.synced = true;
+                    }
+                }
+
+                this.pendingSync = false;
+                this.syncStatus = 'synced';
+            } catch (_) {
+                this.pendingSync = true;
+                this.syncStatus = 'failed';
+            } finally {
+                this.isSyncing = false;
+                if (!this.pendingSync && this.queuedCount === 0 && this.activeCount === 0 && this.hasUnsyncedSuccess) {
+                    this.syncFolderView();
+                }
+            }
+        },
+
+        disposeTooltips(rootEl) {
+            if (!rootEl || !window.bootstrap?.Tooltip) {
+                return;
+            }
+            rootEl.querySelectorAll('[data-bs-toggle="tooltip"]').forEach((el) => {
+                const instance = window.bootstrap.Tooltip.getInstance(el);
+                if (instance) {
+                    instance.dispose();
+                }
+            });
+        },
+
+        reinitializeDomBindings(rootEl) {
+            if (typeof window.sdrRefreshIcons === 'function') {
+                window.sdrRefreshIcons();
+            }
+            if (rootEl && window.bootstrap?.Tooltip) {
+                rootEl.querySelectorAll('[data-bs-toggle="tooltip"]').forEach((el) => {
+                    new window.bootstrap.Tooltip(el);
+                });
             }
         },
 
@@ -724,6 +874,7 @@ function sdrUploader(config) {
         resolveDuplicate(item, strategy) {
             item.conflictStrategy = strategy;
             item.retries = 0;
+            item.synced = false;
             item.status = 'queued';
             item.statusMessage = '';
             this.pumpQueue();
@@ -731,6 +882,7 @@ function sdrUploader(config) {
 
         retryItem(item) {
             item.retries = 0;
+            item.synced = false;
             item.status = 'queued';
             item.statusMessage = '';
             this.pumpQueue();
@@ -744,6 +896,9 @@ function sdrUploader(config) {
 
         clearFinished() {
             this.items = this.items.filter((item) => !['done', 'cancelled'].includes(item.status));
+            if (this.items.length === 0 && !this.pendingSync) {
+                this.syncStatus = 'idle';
+            }
         },
 
         formatBytes(bytes) {
