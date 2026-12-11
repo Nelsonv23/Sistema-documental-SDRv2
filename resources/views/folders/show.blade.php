@@ -210,27 +210,34 @@
                             </span>
                         </div>
                         <div class="d-flex flex-wrap align-items-center gap-2">
-                                <span x-cloak
-                                    x-show="isSyncing"
-                                    class="small align-items-center gap-1"
-                                    style="display: inline-flex; color: var(--ta-text-muted);">
-                                <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
-                                <span>Sincronizando lista...</span>
+                            {{--
+                                Estado de sincronización: un solo indicador visible a la vez.
+                                `x-show` se aplica siempre al envoltorio, que NO lleva utilidades `d-*`
+                                ni `display` inline: Bootstrap fuerza `d-flex`/`d-inline-flex` con
+                                `!important` (anularía el `display: none` de Alpine) y Alpine elimina el
+                                `display` inline al volver a mostrar (`x-show` restaura vía
+                                removeProperty('display')), lo que rompería el layout interno.
+                            --}}
+                            <span x-cloak x-show="syncIndicator === 'syncing'">
+                                <span class="small d-inline-flex align-items-center gap-1" style="color: var(--ta-text-muted);">
+                                    <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                                    <span>Sincronizando lista...</span>
+                                </span>
                             </span>
-                            <span x-cloak
-                                  x-show="!isSyncing && !pendingSync && syncStatus === 'synced'"
-                                  class="ta-badge ta-badge-success">
-                                <i data-lucide="check-circle-2" class="ta-icon-xs"></i>
-                                <span>Lista actualizada automáticamente</span>
+                            <span x-cloak x-show="syncIndicator === 'synced'">
+                                <span class="ta-badge ta-badge-success">
+                                    <i data-lucide="check-circle-2" class="ta-icon-xs"></i>
+                                    <span>Lista actualizada automáticamente</span>
+                                </span>
                             </span>
-                            <button type="button"
-                                    x-cloak
-                                    x-show="pendingSync && !isSyncing"
-                                    class="btn btn-sm btn-outline-primary"
-                                    @click="syncFolderView()">
-                                <i data-lucide="refresh-cw" class="ta-icon-xs"></i>
-                                <span>Reintentar sincronización</span>
-                            </button>
+                            <span x-cloak x-show="syncIndicator === 'failed'">
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-primary"
+                                        @click="syncFolderView()">
+                                    <i data-lucide="refresh-cw" class="ta-icon-xs"></i>
+                                    <span>Reintentar sincronización</span>
+                                </button>
+                            </span>
                             <button type="button"
                                     x-show="activeCount === 0 && queuedCount === 0"
                                     class="btn btn-sm btn-outline-secondary"
@@ -613,6 +620,21 @@ function sdrUploader(config) {
 
         get hasUnsyncedSuccess() {
             return this.items.some((item) => item.status === 'done' && !item.synced);
+        },
+
+        // Estado visual unico de la sincronizacion del listado.
+        // Deriva de isSyncing/pendingSync/syncStatus para que los tres indicadores
+        // (spinner, badge de exito y boton de reintento) sean mutuamente excluyentes.
+        get syncIndicator() {
+            if (this.isSyncing) {
+                return 'syncing';
+            }
+
+            if (this.pendingSync || this.syncStatus === 'failed') {
+                return 'failed';
+            }
+
+            return this.syncStatus === 'synced' ? 'synced' : 'idle';
         },
 
         handleFileSelect(event) {

@@ -1010,4 +1010,49 @@ class DocumentExplorerTest extends TestCase
             ->assertSee('Registro_02.docx')
             ->assertSee('js-sdr-preview-trigger', false);
     }
+
+    public function test_explorer_sync_indicators_are_mutually_exclusive_and_free_of_css_conflicts(): void
+    {
+        Storage::fake('local');
+
+        $admin = $this->createUserWithRole('Administrador');
+        $folder = Folder::create(['name' => 'Indicadores Sincronizacion', 'created_by' => $admin->id]);
+
+        $content = $this->actingAs($admin)
+            ->get(route('folders.show', $folder))
+            ->assertOk()
+            ->getContent();
+
+        // Un unico estado visual derivado de isSyncing / pendingSync / syncStatus.
+        $this->assertStringContainsString('get syncIndicator()', $content);
+
+        foreach (['syncing', 'synced', 'failed'] as $state) {
+            $this->assertStringContainsString('x-show="syncIndicator === \''.$state.'\'"', $content);
+
+            // El envoltorio toggled por x-show no debe llevar utilidades display con
+            // !important (Bootstrap las fuerza y anularia el display:none de Alpine)
+            // ni display inline (Alpine lo elimina con removeProperty al re-mostrar).
+            preg_match('/<span[^>]*x-show="syncIndicator === \''.$state.'\'"[^>]*>/i', $content, $matches);
+
+            $this->assertNotEmpty($matches, 'No se encontro el contenedor x-show para el estado '.$state.'.');
+            $this->assertStringNotContainsString('d-flex', $matches[0]);
+            $this->assertStringNotContainsString('d-inline', $matches[0]);
+            $this->assertStringNotContainsString('display:', $matches[0]);
+        }
+
+        // Las condiciones antiguas y redundantes ya no existen en el marcado.
+        $this->assertStringNotContainsString('x-show="isSyncing"', $content);
+        $this->assertStringNotContainsString('x-show="pendingSync && !isSyncing"', $content);
+
+        // El layout flexible vive en el hijo interno del envoltorio controlado por x-show.
+        $this->assertStringContainsString(
+            '<span class="small d-inline-flex align-items-center gap-1" style="color: var(--ta-text-muted);">',
+            $content
+        );
+
+        // Cada estado se renderiza una sola vez (sin duplicar indicadores).
+        $this->assertSame(1, substr_count($content, 'Sincronizando lista...'));
+        $this->assertSame(1, substr_count($content, 'Lista actualizada automáticamente'));
+        $this->assertSame(1, substr_count($content, 'Reintentar sincronización'));
+    }
 }
