@@ -118,6 +118,8 @@ class AdminUserController extends Controller
 
     public function update(Request $request, User $user): RedirectResponse
     {
+        $this->protectMasterAdmin($request, $user);
+
         $request->merge([
             'email' => Str::lower(trim((string) $request->input('email'))),
         ]);
@@ -198,6 +200,8 @@ class AdminUserController extends Controller
 
     public function updateRole(Request $request, User $user): RedirectResponse
     {
+        $this->protectMasterAdmin($request, $user);
+
         $validated = $request->validate([
             'role' => ['required', 'string', Rule::in(self::AVAILABLE_ROLES)],
         ]);
@@ -219,6 +223,8 @@ class AdminUserController extends Controller
 
     public function toggleStatus(Request $request, User $user): RedirectResponse
     {
+        $this->protectMasterAdmin($request, $user);
+
         if ($user->is($request->user())) {
             return back()->with('error', 'No puedes desactivar tu propia cuenta.');
         }
@@ -298,5 +304,14 @@ class AdminUserController extends Controller
         return redirect()
             ->route('admin.users.index')
             ->with('status', "Usuario {$originalName} eliminado correctamente. Sus registros históricos permanecen intactos.");
+    }
+
+    private function protectMasterAdmin(Request $request, User $user): void
+    {
+        $actor = $request->user();
+
+        if ($user->isMasterAdmin() && (! $actor || ! $user->is($actor))) {
+            abort(403, 'La cuenta maestra de administrador no puede ser modificada por otro usuario.');
+        }
     }
 }

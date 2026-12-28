@@ -314,6 +314,52 @@ class AdminUsersTest extends TestCase
             ->assertDontSee('action="'.route('admin.users.destroy', $secondAdmin).'"', false);
     }
 
+    public function test_master_admin_cannot_be_modified_demoted_or_disabled_by_another_administrator(): void
+    {
+        // Ocupar el ID 1 para que el segundo administrador no sea tratado como cuenta maestra.
+        $this->createUserWithRole('Colaborador', ['email' => 'reserva@sdr.local']);
+
+        $secondAdmin = $this->createUserWithRole('Administrador', [
+            'name' => 'Segundo Admin',
+            'email' => 'admin2@sdr.local',
+        ]);
+        $masterAdmin = $this->createUserWithRole('Administrador', [
+            'name' => 'Administrador SDR',
+            'email' => 'admin@sdr.local',
+            'password' => Hash::make('ClaveMaestra2026!'),
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($secondAdmin)
+            ->from(route('admin.users.index'))
+            ->patch(route('admin.users.update', $masterAdmin), [
+                'name' => 'Cuenta Secuestrada',
+                'email' => 'secuestrada@sdr.local',
+                'password' => 'Hackeada2026!',
+                'password_confirmation' => 'Hackeada2026!',
+            ])
+            ->assertForbidden();
+
+        $this->actingAs($secondAdmin)
+            ->from(route('admin.users.index'))
+            ->patch(route('admin.users.update-role', $masterAdmin), [
+                'role' => 'Colaborador',
+            ])
+            ->assertForbidden();
+
+        $this->actingAs($secondAdmin)
+            ->from(route('admin.users.index'))
+            ->patch(route('admin.users.toggle-status', $masterAdmin))
+            ->assertForbidden();
+
+        $masterAdmin->refresh();
+        $this->assertSame('Administrador SDR', $masterAdmin->name);
+        $this->assertSame('admin@sdr.local', $masterAdmin->email);
+        $this->assertTrue($masterAdmin->hasRole('Administrador'));
+        $this->assertTrue($masterAdmin->is_active);
+        $this->assertTrue(Hash::check('ClaveMaestra2026!', $masterAdmin->password));
+    }
+
     public function test_administrator_can_soft_delete_user_preserving_history_releasing_email_and_revoking_access(): void
     {
         $admin = $this->createUserWithRole('Administrador', [

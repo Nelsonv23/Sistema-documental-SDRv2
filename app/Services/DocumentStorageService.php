@@ -7,6 +7,7 @@ use App\Models\Document;
 use App\Models\DocumentVersion;
 use App\Models\Folder;
 use App\Models\User;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -156,6 +157,14 @@ class DocumentStorageService
             throw new DuplicateDocumentException("Ya existe un documento llamado \"{$originalName}\" en esta carpeta.");
         }
 
+        if (
+            $existing !== null
+            && $conflictStrategy === self::CONFLICT_REPLACE
+            && ! $this->canReplaceDocument($existing, $user)
+        ) {
+            throw new AuthorizationException('No tienes permisos para reemplazar este documento.');
+        }
+
         $targetName = $originalName;
         if ($existing !== null && $conflictStrategy === self::CONFLICT_KEEP_BOTH) {
             $targetName = $this->generateUniqueName($folder, $originalName);
@@ -262,6 +271,20 @@ class DocumentStorageService
 
             throw $e;
         }
+    }
+
+    public function canReplaceDocument(Document $document, User $user): bool
+    {
+        if ($user->is_active === false) {
+            return false;
+        }
+
+        if ($user->hasAnyRole(['Administrador', 'Jefatura'])) {
+            return true;
+        }
+
+        return $document->created_by !== null
+            && (int) $document->created_by === (int) $user->id;
     }
 
     public function streamResponse(Document $document, bool $inline): StreamedResponse

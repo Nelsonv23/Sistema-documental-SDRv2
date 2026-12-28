@@ -14,9 +14,10 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        $this->call([
-            RolesAndPermissionsSeeder::class,
-            UsersSeeder::class,
-        ]);
+        $this->call(RolesAndPermissionsSeeder::class);
+
+        if (app()->isLocal()) {
+            $this->call(UsersSeeder::class);
+        }
     }
 }

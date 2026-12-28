@@ -191,23 +191,38 @@ class FolderController extends Controller
             'parent_id' => ['nullable', 'integer', 'exists:folders,id'],
         ]);
 
+        $oldParentId = $folder->parent_id !== null ? (int) $folder->parent_id : null;
+        $oldName = $folder->name;
         $attributes = [];
+
         if (array_key_exists('name', $validated)) {
             $attributes['name'] = trim($validated['name']);
         }
+
         if (array_key_exists('parent_id', $validated)) {
             $targetParentId = $validated['parent_id'] ? (int) $validated['parent_id'] : null;
+            $parentChanged = $targetParentId !== $oldParentId;
+
             if ($targetParentId !== null) {
                 $targetParent = Folder::findOrFail($targetParentId);
                 $this->authorize('view', $targetParent);
-            } else {
+
+                if ($parentChanged) {
+                    $this->authorize('managePermissions', $targetParent);
+
+                    if (
+                        ! $request->user()->hasRole('Administrador')
+                        && $this->permissions->resolveRootAreaId($folder) !== $this->permissions->resolveRootAreaId($targetParent)
+                    ) {
+                        abort(403, 'Solo un Administrador puede mover carpetas entre áreas distintas.');
+                    }
+                }
+            } elseif ($parentChanged) {
                 $this->authorize('createRoot', Folder::class);
             }
+
             $attributes['parent_id'] = $targetParentId;
         }
-
-        $oldParentId = $folder->parent_id;
-        $oldName = $folder->name;
 
         try {
             $folder->update($attributes);

@@ -8,6 +8,7 @@ use App\Models\Folder;
 use App\Models\FolderPermission;
 use App\Models\User;
 use App\Services\FolderPermissionService;
+use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -494,6 +495,120 @@ class SecurityAuditTest extends TestCase
         $this->assertSame($emptyRootPath, $auditLog->metadata['path']);
         $this->assertDatabaseHas('audit_logs', ['target_id' => $jefSubId, 'action' => 'folder.deleted']);
         $this->assertSame('/'.$root->id.'/'.$parent->id.'/'.$jefSubId.'/', $jefSubPath);
+    }
+
+    public function test_folder_moves_require_management_permission_on_destination_and_block_non_admin_cross_branch(): void
+    {
+        $admin = $this->createUserWithRole('Administrador');
+        $jefatura = $this->createUserWithRole('Jefatura');
+
+        $areaA = Folder::create(['name' => 'Área A', 'created_by' => $admin->id]);
+        $areaB = Folder::create(['name' => 'Área B', 'created_by' => $admin->id]);
+        $areaC = Folder::create(['name' => 'Área C', 'created_by' => $admin->id]);
+
+        $source = Folder::create(['name' => 'Origen', 'parent_id' => $areaA->id, 'created_by' => $admin->id]);
+        $sameBranchDestination = Folder::create(['name' => 'Destino A', 'parent_id' => $areaA->id, 'created_by' => $admin->id]);
+        $crossBranchDestination = Folder::create(['name' => 'Destino B', 'parent_id' => $areaB->id, 'created_by' => $admin->id]);
+        $forbiddenDestination = Folder::create(['name' => 'Destino C', 'parent_id' => $areaC->id, 'created_by' => $admin->id]);
+
+        $this->permissions->grantAccess($areaA, 'Jefatura', $admin);
+        $this->permissions->grantAccess($areaB, 'Jefatura', $admin);
+
+        // Jefatura puede mover dentro de la misma rama donde tiene gestión.
+        $this->actingAs($jefatura)
+            ->patch(route('folders.update', $source), ['parent_id' => $sameBranchDestination->id])
+            ->assertRedirect(route('folders.show', $source))
+            ->assertSessionHas('status');
+
+        $this->assertSame($sameBranchDestination->id, (int) $source->fresh()->parent_id);
+
+        // Aunque tenga acceso a ambas ramas, el movimiento entre ramas queda reservado a Administrador.
+        $this->actingAs($jefatura)
+            ->patch(route('folders.update', $source), ['parent_id' => $crossBranchDestination->id])
+            ->assertForbidden();
+
+        $this->assertSame($sameBranchDestination->id, (int) $source->fresh()->parent_id);
+
+        // Destino sin permiso de gestión/acceso también es rechazado.
+        $this->actingAs($jefatura)
+            ->patch(route('folders.update', $source), ['parent_id' => $forbiddenDestination->id])
+            ->assertForbidden();
+
+        // Administrador puede mover la carpeta entre áreas distintas.
+        $this->actingAs($admin)
+            ->patch(route('folders.update', $source), ['parent_id' => $crossBranchDestination->id])
+            ->assertRedirect(route('folders.show', $source))
+            ->assertSessionHas('status');
+
+        $this->assertSame($crossBranchDestination->id, (int) $source->fresh()->parent_id);
+    }
+
+    public function test_document_replace_is_limited_to_creator_jefatura_and_administrador(): void
+    {
+        Storage::fake('local');
+
+        $admin = $this->createUserWithRole('Administrador');
+        $jefatura = $this->createUserWithRole('Jefatura');
+        $creator = $this->createUserWithRole('Colaborador');
+        $otherCollaborator = $this->createUserWithRole('Colaborador');
+
+        $folder = Folder::create(['name' => 'Políticas', 'created_by' => $admin->id]);
+        $this->permissions->grantAccess($folder, 'Colaborador', $admin);
+        $this->permissions->grantAccess($folder, 'Jefatura', $admin);
+
+        $upload = $this->actingAs($creator)->postJson(route('documents.store', $folder), [
+            'file' => UploadedFile::fake()->createWithContent('Manual.pdf', 'v1'),
+        ])->assertCreated();
+
+        $document = Document::findOrFail($upload->json('id'));
+
+        // Otro Colaborador no puede sobrescribir un documento ajeno.
+        $this->actingAs($otherCollaborator)->postJson(route('documents.store', $folder), [
+            'file' => UploadedFile::fake()->createWithContent('Manual.pdf', 'hack'),
+            'conflict_strategy' => 'replace',
+        ])->assertForbidden();
+
+        $document->refresh();
+        $this->assertSame(1, $document->versions()->count());
+        $this->assertSame(1, $document->currentVersion->version_number);
+
+        // El creador puede reemplazar su propio documento.
+        $this->actingAs($creator)->postJson(route('documents.store', $folder), [
+            'file' => UploadedFile::fake()->createWithContent('Manual.pdf', 'v2'),
+            'conflict_strategy' => 'replace',
+        ])->assertCreated()->assertJsonPath('version_number', 2);
+
+        // Jefatura puede reemplazar documentos de otros.
+        $this->actingAs($jefatura)->postJson(route('documents.store', $folder), [
+            'file' => UploadedFile::fake()->createWithContent('Manual.pdf', 'v3'),
+            'conflict_strategy' => 'replace',
+        ])->assertCreated()->assertJsonPath('version_number', 3);
+
+        // Administrador puede reemplazar documentos de otros.
+        $this->actingAs($admin)->postJson(route('documents.store', $folder), [
+            'file' => UploadedFile::fake()->createWithContent('Manual.pdf', 'v4'),
+            'conflict_strategy' => 'replace',
+        ])->assertCreated()->assertJsonPath('version_number', 4);
+    }
+
+    public function test_database_seeder_only_seeds_default_users_when_environment_is_local(): void
+    {
+        $originalEnv = $this->app['env'];
+
+        try {
+            $this->app['env'] = 'staging';
+            $this->seed(DatabaseSeeder::class);
+            $this->assertDatabaseMissing('users', ['email' => 'admin@sdr.local']);
+            $this->assertDatabaseMissing('users', ['email' => 'jefatura@sdr.local']);
+
+            $this->app['env'] = 'local';
+            $this->seed(DatabaseSeeder::class);
+            $this->assertDatabaseHas('users', ['email' => 'admin@sdr.local']);
+            $this->assertDatabaseHas('users', ['email' => 'jefatura@sdr.local']);
+            $this->assertDatabaseHas('users', ['email' => 'colaborador@sdr.local']);
+        } finally {
+            $this->app['env'] = $originalEnv;
+        }
     }
 
     public function test_audit_log_csv_export_respects_filters_and_logs_audit_exported(): void
